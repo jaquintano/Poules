@@ -8,7 +8,7 @@
  *
  * IMPORTANTE al publicar cambios: sube el número de CACHE_VERSION.
  */
-const CACHE_VERSION = 'poules-v2';
+const CACHE_VERSION = 'poules-v3';
 
 const ASSETS = [
   './',
@@ -16,6 +16,7 @@ const ASSETS = [
   'css/app.css',
   'js/poules.js',
   'js/bracket.js',
+  'js/ranking.js',
   'js/db.js',
   'js/app.js',
   'manifest.webmanifest',

@@ -185,6 +185,87 @@ const Poules = (function () {
     return rows;
   }
 
+  /* ------------------------------------------------------------------ *
+   * Incorporaciones y bajas con la competición ya empezada
+   * ------------------------------------------------------------------ */
+
+  /* Siguiente número libre para el identificador de un asalto nuevo. */
+  function nextBoutNumber(poule) {
+    let max = 0;
+    poule.bouts.forEach(b => {
+      const m = /-(\d+)$/.exec(b.id);
+      if (m) max = Math.max(max, parseInt(m[1], 10));
+    });
+    return max + 1;
+  }
+
+  /*
+   * Incorporar tarde a un tirador a una poule ya empezada.
+   * Los asaltos ya jugados NO se tocan: solo se añaden los que le faltan
+   * contra cada uno de los que ya estaban, y quedan pendientes.
+   */
+  function addFencerToPoule(poule, fencerId) {
+    if (poule.fencerIds.indexOf(fencerId) >= 0) return poule;
+    let n = nextBoutNumber(poule);
+    const rivals = poule.fencerIds.slice();
+    poule.fencerIds.push(fencerId);
+    rivals.forEach(rivalId => {
+      poule.bouts.push({
+        id: poule.id + '-' + (n++),
+        aId: fencerId,
+        bId: rivalId,
+        scoreA: null,
+        scoreB: null,
+        status: 'pending'
+      });
+    });
+    return poule;
+  }
+
+  /* La poule con menos tiradores: la que menos se desequilibra al añadir uno. */
+  function emptiestPoule(poules) {
+    return poules.reduce((best, p) => (!best || p.fencerIds.length < best.fencerIds.length ? p : best), null);
+  }
+
+  /*
+   * Retirar a un tirador de la competición.
+   *
+   * Sus asaltos aún no jugados pasan a "no disputado" (void) y dejan de
+   * contar. Los ya jugados se mantienen por defecto, igual que hace la
+   * reglamentación con quien no termina una prueba; con keepPlayed a false
+   * se borran también.
+   */
+  function withdraw(poules, fencerId, keepPlayed) {
+    poules.forEach(poule => poule.bouts.forEach(b => {
+      if (b.aId !== fencerId && b.bId !== fencerId) return;
+      if (b.status === 'pending') {
+        b.status = 'void';
+      } else if (b.status === 'played' && !keepPlayed) {
+        b.status = 'void';
+        b.scoreA = null;
+        b.scoreB = null;
+      }
+    }));
+    return poules;
+  }
+
+  /*
+   * Deshacer una retirada: los asaltos que quedaron sin disputar vuelven a
+   * estar pendientes. Los resultados que se hubieran borrado no se pueden
+   * recuperar.
+   */
+  function reinstate(poules, fencerId) {
+    poules.forEach(poule => poule.bouts.forEach(b => {
+      if (b.aId !== fencerId && b.bId !== fencerId) return;
+      if (b.status === 'void') b.status = 'pending';
+    }));
+    return poules;
+  }
+
+  function pouleOf(poules, fencerId) {
+    return poules.find(p => p.fencerIds.indexOf(fencerId) >= 0) || null;
+  }
+
   function isComplete(poules) {
     return poules.every(p => p.bouts.every(b => b.status !== 'pending'));
   }
@@ -198,6 +279,7 @@ const Poules = (function () {
   return {
     BOUT_ORDERS, boutOrder, pouleSizes, suggestPouleCount, distribute, shuffle,
     build, buildPoule, standings, statsFor, compare, isComplete, progress,
+    addFencerToPoule, emptiestPoule, withdraw, reinstate, pouleOf,
     MIN_SIZE, MAX_SIZE
   };
 })();

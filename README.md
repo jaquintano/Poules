@@ -73,11 +73,35 @@ Queda como un icono más, sin barra del navegador.
 
 Corregir un resultado ya guardado recalcula todo lo que venga después.
 
-## Qué falta todavía
+## Qué hace ya (Fase 2)
 
-**Fase 2** — puntos por posición y ranking histórico acumulado del club,
-incorporaciones y bajas de tiradores con la competición ya empezada, copia de
-seguridad exportable.
+- **Puntos por posición**: tabla configurable por competición. De salida,
+  1º 20 · 2º 16 · 3º 12 · 5º-8º 8 · 9º-16º 4 · resto 1. Se pueden cambiar los
+  puntos de cada tramo, hasta qué puesto llega cada uno, y añadir o quitar
+  tramos.
+- **Ranking histórico del club**: suma de todas las competiciones terminadas,
+  con puntos, competiciones jugadas, mejor puesto y victorias. Cada competición
+  se puede dejar fuera del cómputo con un interruptor en su pestaña «Final».
+- **Reparto de poules por ranking**: en cuanto hay histórico, la serpentina usa
+  los puntos del club en lugar del azar (los empatados a puntos se barajan).
+- **Incorporaciones tardías**: se puede añadir a alguien a una poule ya
+  empezada. Los asaltos ya jugados no se tocan; solo se le crean los suyos.
+- **Retiradas**: los asaltos pendientes del que se retira quedan como no
+  disputados y dejan de contar; los ya jugados se conservan (configurable). Si
+  la retirada ocurre con el cuadro en marcha, sus rivales pasan de ronda sin
+  combatir. Mientras no haya cuadro, una retirada se puede deshacer.
+- **Copia de seguridad**: descarga de todo (tiradores y competiciones) en un
+  fichero JSON, y restauración desde ese fichero. Al restaurar no se borra
+  nada: se añade lo que falte y se actualiza lo más reciente.
+
+### Cómo se calcula el ranking del club
+
+No se guarda como un número que se va sumando. Se vuelve a calcular cada vez a
+partir de las competiciones terminadas. Por eso, corregir un resultado antiguo,
+retirar a un tirador o dejar una competición fuera del cómputo actualiza el
+ranking solo, sin tener que recalcular nada a mano.
+
+## Qué falta todavía
 
 **Fase 3** — documento resumen para imprimir/compartir, dictado de nombres por
 voz, y evitar el bloqueo de pantalla (Wake Lock).
@@ -95,13 +119,30 @@ directamente. Para publicar una versión nueva basta con subirlos tal cual.
 | `css/app.css` | Los estilos (se adapta a modo claro y oscuro) |
 | `js/poules.js` | **Cálculo** de poules: reparto, orden de asaltos, clasificación |
 | `js/bracket.js` | **Cálculo** del cuadro de directas y del ranking final |
+| `js/ranking.js` | **Cálculo** de los puntos y del ranking histórico del club |
 | `js/db.js` | Guardado de datos en el dispositivo (IndexedDB) |
 | `js/app.js` | Las pantallas y los botones |
 | `sw.js` | Hace que funcione sin conexión y sea instalable |
 | `manifest.webmanifest` | Nombre e icono de la app instalada |
 
-`poules.js` y `bracket.js` son **solo cálculo**: no tocan la pantalla ni los
-datos guardados, así que se pueden comprobar por separado sin arrancar la app.
+`poules.js`, `bracket.js` y `ranking.js` son **solo cálculo**: no tocan la
+pantalla ni los datos guardados, así que se pueden comprobar por separado sin
+arrancar la app.
+
+### Comprobar que las reglas siguen bien
+
+Hay una batería de comprobaciones del motor. Después de cualquier cambio,
+lánzala de una de estas dos formas:
+
+- Abre `tests/index.html` en el navegador (con el servidor local en marcha:
+  `http://localhost:8123/tests/`). Sale una lista: verde es que va bien.
+- O desde la terminal, en la carpeta del proyecto:
+
+```bash
+node tests/run.js
+```
+
+No toca ningún dato ni ninguna competición guardada.
 
 ### Al publicar cambios
 
@@ -117,7 +158,8 @@ Los datos viven **solo en el dispositivo donde se usa la app**. Consecuencias:
 - Dos tablets llevando dos competiciones a la vez son dos instancias
   independientes: no se ven entre sí ni se sincronizan.
 - Si se borran los datos del navegador o se cambia de dispositivo, se pierde el
-  histórico. La copia de seguridad exportable llegará en la Fase 2.
+  histórico. Para eso está la copia de seguridad, en la pantalla «Ranking del
+  club»: conviene descargarla de vez en cuando.
 
 ## Sobre las reglas
 

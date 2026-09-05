@@ -190,6 +190,7 @@ table.cross td.cell { cursor: pointer; font-variant-numeric: tabular-nums; }
 table.cross td.cell.pending { color: var(--text-soft); }
 table.cross td.cell.win { color: var(--win); font-weight: 700; }
 table.cross td.cell.loss { color: var(--loss); }
+table.cross td.voided { color: var(--text-soft); opacity: .55; cursor: default; }
 
 /* --- Asaltos --- */
 
@@ -207,6 +208,8 @@ table.cross td.cell.loss { color: var(--loss); }
 .bout .side.right { text-align: right; }
 .bout .score { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 58px; text-align: center; }
 .bout.pending .score { color: var(--text-soft); font-weight: 400; }
+.bout.voided { cursor: default; opacity: .55; }
+.bout.voided .score { font-size: 12px; font-weight: 400; color: var(--text-soft); }
 .bout .winner { font-weight: 700; }
 .bout .void { text-decoration: line-through; color: var(--text-soft); }
 
@@ -359,6 +362,13 @@ dialog .dlg-body h3 { margin-top: 0; text-transform: none; font-size: 15px; lett
   border-radius: 7px;
 }
 .tabs button.active { background: var(--surface); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+
+/* Editor de la tabla de puntos */
+.tier { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 10px; }
+.tier-field { flex: 1; min-width: 0; }
+.tier-field label { font-size: 12px; margin-bottom: 3px; }
+.tier-rest { min-height: var(--tap); display: flex; align-items: center; font-size: 14px; color: var(--text-soft); }
+.tier-remove { flex: 0 0 62px; display: flex; justify-content: flex-end; align-items: center; min-height: var(--tap); }
 
 .notice {
   background: var(--warn-soft);

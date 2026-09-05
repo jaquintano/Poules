@@ -12,7 +12,11 @@
    * ------------------------------------------------------------------ */
 
   // deRound = null significa "seguir automáticamente a la ronda en juego".
-  const state = { screen: 'home', tab: 'poules', pouleIndex: 0, deRound: null };
+  const state = {
+    screen: 'home', tab: 'poules', pouleIndex: 0, deRound: null,
+    lateAdd: false,       // panel de "llega tarde" abierto
+    editPoints: false     // editor de la tabla de puntos abierto
+  };
   let fencers = [];        // todos los tiradores del club
   let competitions = [];   // resumen de todas las competiciones
   let comp = null;         // la competición abierta ahora mismo
@@ -94,20 +98,43 @@
    * Siembra: orden de los tiradores antes de repartir las poules
    * ------------------------------------------------------------------ */
 
-  function clubPointsOf(id) {
-    const f = fencerById(id);
-    return (f && typeof f.points === 'number') ? f.points : 0;
+  function pointsTableOf(c) {
+    return (c.config && c.config.pointsTable) || Ranking.defaultTable();
+  }
+
+  /* El ranking final de una competición, con los puntos ya aplicados. */
+  function competitionResults(c) {
+    if (!c.bracket || !Bracket.isComplete(c.bracket)) return null;
+    return Ranking.award(Bracket.finalRanking(c.bracket, c.pouleOrder), pointsTableOf(c));
   }
 
   /*
-   * Si algún tirador tiene puntos del ranking del club, se ordena de mejor a
-   * peor para poder repartir en serpentina. Si nadie tiene puntos todavía,
-   * el reparto es aleatorio.
+   * Competiciones que cuentan para el ranking del club: las terminadas que el
+   * organizador no haya excluido. No se guarda ningún total: se recalcula
+   * cada vez, así que corregir un resultado o quitar a alguien de una
+   * competición ya puntuada actualiza el ranking solo.
+   */
+  function scoredCompetitions() {
+    return competitions
+      .filter(c => c.countsForRanking !== false && c.bracket && Bracket.isComplete(c.bracket))
+      .map(c => ({ id: c.id, name: c.name, date: c.date, results: competitionResults(c) }));
+  }
+
+  function clubPointsMap() {
+    return Ranking.pointsMap(scoredCompetitions());
+  }
+
+  /*
+   * Si hay ranking histórico, se ordena de mejor a peor para repartir en
+   * serpentina. Si nadie tiene puntos todavía, el reparto es aleatorio. Se
+   * baraja antes de ordenar para que los empatados a puntos no caigan
+   * siempre en el mismo sitio.
    */
   function seedOrder(ids) {
-    const anyPoints = ids.some(id => clubPointsOf(id) > 0);
-    if (!anyPoints) return Poules.shuffle(ids);
-    return ids.slice().sort((a, b) => clubPointsOf(b) - clubPointsOf(a));
+    const points = clubPointsMap();
+    const pts = id => points.get(id) || 0;
+    if (!ids.some(id => pts(id) > 0)) return Poules.shuffle(ids);
+    return Poules.shuffle(ids).sort((a, b) => pts(b) - pts(a));
   }
 
   /* ------------------------------------------------------------------ *
@@ -134,8 +161,13 @@
       html += '</ul></div>';
     }
 
+    const scored = scoredCompetitions();
     html += '<div class="card"><h2>Club</h2>' +
-      '<button class="wide" data-act="screen-fencers">Tiradores del club (' + fencers.length + ')</button></div>';
+      '<button class="wide" data-act="screen-ranking">Ranking del club' +
+      (scored.length ? ' (' + scored.length + (scored.length === 1 ? ' competición)' : ' competiciones)') : '') +
+      '</button>' +
+      '<button class="wide" style="margin-top:10px" data-act="screen-fencers">Tiradores del club (' +
+      fencers.length + ')</button></div>';
 
     main.innerHTML = html;
     bottom.innerHTML = '<div class="bottom-bar"><button class="primary" data-act="new-comp">Nueva competición</button></div>';
@@ -236,15 +268,24 @@
       html += '<div class="row wrap" style="margin:10px 0">' +
         '<button class="small" data-act="select-all">Marcar todos</button>' +
         '<button class="small" data-act="select-none">Desmarcar todos</button></div>';
+      const points = clubPointsMap();
       html += '<ul class="list">';
       fencers.slice().sort((a, b) => a.name.localeCompare(b.name, 'es')).forEach(f => {
         const on = draft.participantIds.indexOf(f.id) >= 0;
+        const pts = points.get(f.id) || 0;
         html += '<li class="tap-row" data-act="toggle-participant" data-id="' + esc(f.id) + '">' +
           '<input type="checkbox" style="width:22px;height:22px;min-height:0;flex:0 0 auto" ' +
           (on ? 'checked' : '') + ' data-act="toggle-participant" data-id="' + esc(f.id) + '">' +
-          '<span class="grow">' + esc(f.name) + '</span></li>';
+          '<span class="grow">' + esc(f.name) + '</span>' +
+          (pts ? '<span class="badge">' + pts + ' pts</span>' : '') + '</li>';
       });
       html += '</ul>';
+      if (points.size) {
+        html += '<p class="muted">Las poules se repartirán en serpentina según el ranking del club, ' +
+          'para que no queden unas mucho más fuertes que otras.</p>';
+      } else {
+        html += '<p class="muted">Todavía no hay ranking del club, así que el reparto de poules será aleatorio.</p>';
+      }
     }
     html += '</div>';
 
@@ -324,9 +365,13 @@
         pouleCount: pouleCount,
         eliminate: draft.eliminate,
         eliminatePercent: draft.eliminatePercent,
-        deTouches: draft.deTouches
+        deTouches: draft.deTouches,
+        pointsTable: Ranking.defaultTable(),
+        keepResultsOnWithdraw: true
       },
+      countsForRanking: true,
       participantIds: ids,
+      withdrawnIds: [],
       poules: Poules.build(seedOrder(ids), pouleCount),
       pouleOrder: [],
       qualifiedIds: [],
@@ -426,11 +471,12 @@
       const aWin = played && b.scoreA > b.scoreB;
       const bWin = played && b.scoreB > b.scoreA;
       const voided = b.status === 'void';
-      html += '<div class="bout ' + (played ? '' : 'pending') + '" data-act="poule-bout" ' +
-        'data-poule="' + esc(poule.id) + '" data-bout="' + esc(b.id) + '">' +
+      // Un asalto no disputado (por retirada) no se puede rellenar.
+      html += '<div class="bout ' + (played ? '' : (voided ? 'voided' : 'pending')) + '"' +
+        (voided ? '' : ' data-act="poule-bout" data-poule="' + esc(poule.id) + '" data-bout="' + esc(b.id) + '"') + '>' +
         '<span class="n">' + (i + 1) + '</span>' +
         '<span class="side ' + (aWin ? 'winner' : '') + (voided ? ' void' : '') + '">' + esc(nameOf(b.aId)) + '</span>' +
-        '<span class="score">' + (played ? b.scoreA + ' – ' + b.scoreB : (voided ? '—' : '· – ·')) + '</span>' +
+        '<span class="score">' + (played ? b.scoreA + ' – ' + b.scoreB : (voided ? 'no disp.' : '· – ·')) + '</span>' +
         '<span class="side right ' + (bWin ? 'winner' : '') + (voided ? ' void' : '') + '">' + esc(nameOf(b.bId)) + '</span>' +
         '</div>';
     });
@@ -453,9 +499,10 @@
         if (bout.status === 'played') {
           cls = 'cell ' + (mine > theirs ? 'win' : 'loss');
           txt = (mine > theirs ? 'V' : 'D') + mine;
-        } else if (bout.status === 'void') { txt = '—'; }
-        html += '<td class="' + cls + '" data-act="poule-bout" data-poule="' + esc(poule.id) +
-          '" data-bout="' + esc(bout.id) + '">' + txt + '</td>';
+        } else if (bout.status === 'void') { cls = 'voided'; txt = '—'; }
+        html += '<td class="' + cls + '"' +
+          (bout.status === 'void' ? '' : ' data-act="poule-bout" data-poule="' + esc(poule.id) +
+            '" data-bout="' + esc(bout.id) + '"') + '>' + txt + '</td>';
       });
       html += '</tr>';
     });
@@ -472,44 +519,108 @@
         '<td>' + r.position + '</td>' +
         '<td class="name">' + esc(fullNameOf(r.fencerId)) + '</td>' +
         '<td>' + r.V + '</td><td>' + r.M + '</td>' +
-        '<td>' + (r.M ? r.ratio.toFixed(3).slice(1) : '—') + '</td>' +
+        '<td>' + ratioText(r) + '</td>' +
         '<td>' + r.TD + '</td><td>' + r.TR + '</td>' +
         '<td>' + (r.ind > 0 ? '+' : '') + r.ind + '</td></tr>';
     });
     html += '</tbody></table></div><p class="muted">Para el cuadro de directas cuenta la clasificación general ' +
       '(pestaña «Clasificación»), no la de cada poule por separado.</p></div>';
 
-    /* Reorganizar antes de empezar */
-    if (comp.poules.length > 1) {
-      html += '<div class="card"><h2>Composición de las poules</h2>';
-      if (canRearrange) {
-        html += '<p class="muted">Puedes mover tiradores de poule mientras no haya ningún resultado guardado.</p>';
-        comp.poules.forEach((p, pi) => {
-          html += '<h3>' + esc(p.name) + '</h3><ul class="list">';
-          p.fencerIds.forEach(id => {
-            html += '<li><span class="grow">' + esc(fullNameOf(id)) + '</span>' +
-              '<select style="width:auto" data-act="move-fencer" data-id="' + esc(id) + '">';
-            comp.poules.forEach((q, qi) => {
-              html += '<option value="' + qi + '"' + (qi === pi ? ' selected' : '') + '>' + esc(q.name) + '</option>';
-            });
-            html += '</select></li>';
-          });
-          html += '</ul>';
-        });
-        html += '<button class="wide" data-act="reshuffle">Rehacer el sorteo</button>';
-      } else {
-        html += '<p class="muted">Ya hay resultados guardados, así que la composición de las poules queda fijada.</p>';
-        comp.poules.forEach(p => {
-          html += '<h3>' + esc(p.name) + '</h3><p>' + p.fencerIds.map(id => esc(fullNameOf(id))).join(' · ') + '</p>';
-        });
-      }
-      html += '</div>';
-    }
-
+    html += viewFencersCard();
     return html;
   }
 
+  /*
+   * Tarjeta de tiradores de la competición: quién está en cada poule, quién
+   * se ha retirado, y las incorporaciones tardías.
+   */
+  function viewFencersCard() {
+    const prog = Poules.progress(comp.poules);
+    const canRearrange = prog.done === 0;
+    const withdrawn = comp.withdrawnIds || [];
+
+    let html = '<div class="card"><h2>Tiradores de la competición</h2>';
+
+    /* --- Incorporación tardía --- */
+    if (comp.bracket) {
+      html += '<p class="muted">Con el cuadro de directas ya generado no se pueden incorporar tiradores nuevos.</p>';
+    } else if (!state.lateAdd) {
+      html += '<button class="wide" data-act="late-add-open">Añadir un tirador que llega tarde</button>';
+    } else {
+      const disponibles = fencers
+        .filter(f => comp.participantIds.indexOf(f.id) < 0)
+        .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+      const destino = Poules.emptiestPoule(comp.poules);
+
+      html += '<div class="notice info">Se añadirá a la poule que elijas. Los asaltos ya jugados no se tocan: ' +
+        'solo se le crean los suyos, que quedan pendientes.</div>';
+      html += '<div class="field"><label for="late-existing">Tirador ya dado de alta en el club</label>' +
+        '<select id="late-existing"><option value="">— elegir —</option>' +
+        disponibles.map(f => '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>').join('') +
+        '</select></div>';
+      html += '<div class="field"><label for="late-new">…o un tirador nuevo</label>' +
+        '<input id="late-new" placeholder="Nombre y apellidos" autocomplete="off"></div>';
+      html += '<div class="field"><label for="late-poule">¿A qué poule?</label><select id="late-poule">' +
+        comp.poules.map((p, i) => '<option value="' + i + '"' +
+          (destino && p.id === destino.id ? ' selected' : '') + '>' + esc(p.name) +
+          ' (' + p.fencerIds.length + ' tiradores)</option>').join('') +
+        '</select></div>';
+      html += '<div class="row"><button class="grow" data-act="late-add-cancel">Cancelar</button>' +
+        '<button class="grow primary" data-act="late-add-do">Añadir</button></div>';
+    }
+
+    /* --- Listado por poules --- */
+    comp.poules.forEach((p, pi) => {
+      html += '<h3>' + esc(p.name) + '</h3><ul class="list">';
+      if (!p.fencerIds.length) html += '<li><span class="muted">Vacía</span></li>';
+      p.fencerIds.forEach(id => {
+        const out = withdrawn.indexOf(id) >= 0;
+        html += '<li><span class="grow' + (out ? ' muted' : '') + '">' + esc(fullNameOf(id)) + '</span>';
+        if (out) {
+          html += '<span class="badge out">Retirado</span>';
+          if (!comp.bracket) {
+            html += '<button class="ghost small" data-act="reinstate" data-id="' + esc(id) + '">Reincorporar</button>';
+          }
+        } else {
+          if (canRearrange && comp.poules.length > 1) {
+            html += '<select style="width:auto" data-act="move-fencer" data-id="' + esc(id) + '">' +
+              comp.poules.map((q, qi) => '<option value="' + qi + '"' +
+                (qi === pi ? ' selected' : '') + '>' + esc(q.name) + '</option>').join('') +
+              '</select>';
+          }
+          html += '<button class="ghost small danger" data-act="withdraw" data-id="' + esc(id) + '">Retirar</button>';
+        }
+        html += '</li>';
+      });
+      html += '</ul>';
+    });
+
+    /* --- Ajustes de retirada y sorteo --- */
+    const keep = comp.config.keepResultsOnWithdraw !== false;
+    html += '<div class="field inline" style="margin-top:14px">' +
+      '<input type="checkbox" id="keep-results"' + (keep ? ' checked' : '') + ' data-act="toggle-keep">' +
+      '<label for="keep-results">Al retirar a alguien, conservar los resultados que ya haya jugado</label></div>';
+
+    if (canRearrange) {
+      html += '<button class="wide" data-act="reshuffle">Rehacer el sorteo</button>';
+    } else {
+      html += '<p class="muted">Ya hay resultados guardados: la composición de las poules queda fijada. ' +
+        'Los tiradores que llegan tarde sí se pueden seguir añadiendo.</p>';
+    }
+
+    html += '</div>';
+    return html;
+  }
+
+  /* ".833" en vez de "0.833", pero "1.000" se queda entero. */
+  function ratioText(row) {
+    if (!row.M) return '—';
+    const v = row.ratio.toFixed(3);
+    return v.charAt(0) === '0' ? v.slice(1) : v;
+  }
+
   function findBout(poule, id1, id2) {
+
     return poule.bouts.find(b =>
       (b.aId === id1 && b.bId === id2) || (b.aId === id2 && b.bId === id1)) || null;
   }
@@ -553,7 +664,7 @@
         '<td class="name">' + esc(fullNameOf(r.fencerId)) + '</td>' +
         '<td><span class="badge ' + (ok ? 'ok' : 'out') + '">' + (ok ? 'Clasificado' : 'Eliminado') + '</span></td>' +
         '<td>' + r.V + '</td><td>' + r.M + '</td>' +
-        '<td>' + (r.M ? r.ratio.toFixed(3).slice(1) : '—') + '</td>' +
+        '<td>' + ratioText(r) + '</td>' +
         '<td>' + r.TD + '</td><td>' + r.TR + '</td>' +
         '<td>' + (r.ind > 0 ? '+' : '') + r.ind + '</td>' +
         '</tr>';
@@ -754,33 +865,136 @@
       '<b>' + (m.status === 'played' && score !== null ? score : '') + '</b></div>';
   }
 
-  /* --- Vista: ranking final --- */
+  /* --- Vista: ranking final y puntos --- */
 
   function viewFinal() {
-    const ranking = Bracket.finalRanking(comp.bracket, comp.pouleOrder);
+    const table = pointsTableOf(comp);
+    const awarded = competitionResults(comp) || [];
+    const counts = comp.countsForRanking !== false;
+
     let html = '<div class="card"><h2>Ranking final</h2><div class="table-scroll"><table><thead><tr>' +
-      '<th>Puesto</th><th class="name">Tirador</th><th>Eliminado en</th></tr></thead><tbody>';
-    ranking.forEach(r => {
-      html += '<tr><td>' + r.position + 'º</td><td class="name">' + esc(fullNameOf(r.fencerId)) + '</td>' +
+      '<th>Puesto</th><th class="name">Tirador</th><th>Puntos</th><th>Eliminado en</th>' +
+      '</tr></thead><tbody>';
+    awarded.forEach(r => {
+      html += '<tr><td>' + r.position + 'º</td>' +
+        '<td class="name">' + esc(fullNameOf(r.fencerId)) + '</td>' +
+        '<td><strong>' + r.points + '</strong></td>' +
         '<td>' + esc(exitLabel(r)) + '</td></tr>';
     });
     html += '</tbody></table></div>' +
-      '<p class="muted">Los dos semifinalistas perdedores quedan empatados en 3ª posición: no hay combate por el tercer puesto.</p>' +
-      '</div>';
+      '<p class="muted">Los dos semifinalistas perdedores quedan empatados en 3ª posición: no hay ' +
+      'combate por el tercer puesto, así que reciben los mismos puntos.</p></div>';
+
+    html += '<div class="card"><h2>Ranking del club</h2>' +
+      '<div class="field inline"><input type="checkbox" id="counts-for-ranking"' +
+      (counts ? ' checked' : '') + ' data-act="toggle-counts">' +
+      '<label for="counts-for-ranking">Esta competición suma al ranking del club</label></div>' +
+      '<p class="muted">' + (counts
+        ? 'Los puntos de arriba ya están contando en el ranking del club.'
+        : 'Esta competición queda fuera del ranking del club.') + '</p>';
+
+    html += '<h3>Tabla de puntos</h3>';
+    if (!state.editPoints) {
+      html += '<ul class="list">' + table.map((row, i) =>
+        '<li><span class="grow">' + esc(Ranking.rangeLabel(table, i)) + '</span>' +
+        '<span class="badge">' + row.points + (row.points === 1 ? ' punto' : ' puntos') + '</span></li>'
+      ).join('') + '</ul>' +
+        '<button class="wide" data-act="points-edit">Cambiar la tabla de puntos</button>';
+    } else {
+      html += '<p class="muted">Cada tramo llega hasta el puesto que indiques. El último recoge a todos los demás.</p>';
+      table.forEach((row, i) => {
+        html += '<div class="tier">';
+        if (row.upTo === null) {
+          html += '<div class="tier-field"><label>Tramo</label>' +
+            '<div class="tier-rest">Resto de tiradores</div></div>';
+        } else {
+          html += '<div class="tier-field"><label for="pt-u' + i + '">Hasta el puesto</label>' +
+            '<input id="pt-u' + i + '" type="number" min="1" max="200" data-pt-upto="' + i +
+            '" value="' + row.upTo + '"></div>';
+        }
+        html += '<div class="tier-field"><label for="pt-p' + i + '">Puntos</label>' +
+          '<input id="pt-p' + i + '" type="number" min="0" max="999" data-pt-points="' + i +
+          '" value="' + row.points + '"></div>';
+        html += '<div class="tier-remove">' + (row.upTo === null ? ''
+          : '<button class="ghost small danger" data-act="points-remove" data-i="' + i + '">Quitar</button>') +
+          '</div>';
+        html += '</div>';
+      });
+      html += '<button class="wide" data-act="points-add">Añadir un tramo</button>' +
+        '<div class="row" style="margin-top:10px">' +
+        '<button class="grow" data-act="points-reset">Tabla por defecto</button>' +
+        '<button class="grow primary" data-act="points-save">Guardar</button></div>';
+    }
+    html += '</div>';
+
     return html;
   }
 
   function exitLabel(r) {
+    if ((comp.withdrawnIds || []).indexOf(r.fencerId) >= 0) return 'Retirado';
     if (r.position === 1) return 'Campeón';
     if (r.position === 2) return 'Final';
     if (r.position === 3) return 'Semifinales';
     if (comp.qualifiedIds.indexOf(r.fencerId) < 0) return 'Poules';
-    const br = comp.bracket;
-    for (const round of br.rounds) {
-      const m = round.matches.find(x => (x.aId === r.fencerId || x.bId === r.fencerId) && x.status === 'played');
+    for (const round of comp.bracket.rounds) {
+      const m = round.matches.find(x =>
+        (x.aId === r.fencerId || x.bId === r.fencerId) &&
+        (x.status === 'played' || x.status === 'walkover'));
       if (m && m.winnerId !== r.fencerId) return round.name;
     }
     return '—';
+  }
+
+  /* Lee la tabla de puntos tal y como está ahora mismo en el formulario. */
+  function readPointsTable() {
+    const rows = [];
+    document.querySelectorAll('[data-pt-points]').forEach(input => {
+      const i = input.getAttribute('data-pt-points');
+      const upToInput = document.querySelector('[data-pt-upto="' + i + '"]');
+      rows.push({
+        upTo: upToInput ? Math.max(1, parseInt(upToInput.value, 10) || 1) : null,
+        points: Math.max(0, parseInt(input.value, 10) || 0)
+      });
+    });
+    return normalizePointsTable(rows);
+  }
+
+  /* Tramos ordenados, sin topes repetidos y con el "resto" siempre al final. */
+  function normalizePointsTable(rows) {
+    const rest = rows.filter(r => r.upTo === null).pop() || { upTo: null, points: 0 };
+    const finite = rows.filter(r => r.upTo !== null).sort((a, b) => a.upTo - b.upTo);
+    const clean = [];
+    finite.forEach(r => {
+      if (clean.length && clean[clean.length - 1].upTo === r.upTo) clean[clean.length - 1] = r;
+      else clean.push(r);
+    });
+    return clean.concat([rest]);
+  }
+
+  function savePointsTable() {
+    comp.config.pointsTable = readPointsTable();
+    state.editPoints = false;
+    saveComp().then(() => { render(); toast('Tabla de puntos guardada'); });
+  }
+
+  function addPointsTier() {
+    const table = readPointsTable();
+    const finite = table.filter(r => r.upTo !== null);
+    const last = finite.length ? finite[finite.length - 1] : null;
+    table.splice(table.length - 1, 0, {
+      upTo: last ? last.upTo * 2 : 1,
+      points: last ? Math.max(0, Math.round(last.points / 2)) : 1
+    });
+    comp.config.pointsTable = normalizePointsTable(table);
+    render();
+  }
+
+  function removePointsTier(index) {
+    const table = readPointsTable();
+    if (table.length <= 1) return;
+    table.splice(index, 1);
+    comp.config.pointsTable = normalizePointsTable(table);
+    render();
   }
 
   /* ------------------------------------------------------------------ *
@@ -891,8 +1105,11 @@
         'y resuelve el empate antes (sorteo o asalto de desempate). ¿Continuar de todos modos?')) return;
     }
     comp.pouleOrder = rows.map(r => r.fencerId);
-    const q = qualifiedCount(comp.pouleOrder.length, comp.config.eliminate, comp.config.eliminatePercent);
-    comp.qualifiedIds = comp.pouleOrder.slice(0, q);
+    // Quien se ha retirado no puede tirar la directa, aunque conserve sus resultados.
+    const withdrawn = comp.withdrawnIds || [];
+    const activos = comp.pouleOrder.filter(id => withdrawn.indexOf(id) < 0);
+    const q = qualifiedCount(activos.length, comp.config.eliminate, comp.config.eliminatePercent);
+    comp.qualifiedIds = activos.slice(0, q);
     comp.bracket = Bracket.build(comp.qualifiedIds);
     saveComp().then(() => {
       state.tab = 'directas';
@@ -945,6 +1162,211 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Pantalla: ranking histórico del club
+   * ------------------------------------------------------------------ */
+
+  function renderClubRanking() {
+    const scored = scoredCompetitions();
+    const rows = Ranking.club(scored);
+    setHeader('Ranking del club',
+      scored.length ? scored.length + (scored.length === 1 ? ' competición contada' : ' competiciones contadas')
+                    : 'Sin competiciones terminadas', true);
+
+    let html = '';
+
+    if (!rows.length) {
+      html += '<div class="card"><div class="empty-state">Todavía no hay ninguna competición terminada.' +
+        '<br>El ranking aparecerá en cuanto acabes la primera.</div></div>';
+    } else {
+      html += '<div class="card"><h2>Puntos acumulados</h2><div class="table-scroll"><table><thead><tr>' +
+        '<th>#</th><th class="name">Tirador</th><th>Puntos</th><th>Comp.</th><th>Mejor</th><th>Victorias</th>' +
+        '</tr></thead><tbody>';
+      rows.forEach(r => {
+        html += '<tr><td>' + r.position + '</td>' +
+          '<td class="name">' + esc(fullNameOf(r.fencerId)) + '</td>' +
+          '<td><strong>' + r.points + '</strong></td>' +
+          '<td>' + r.competitions + '</td>' +
+          '<td>' + r.best + 'º</td>' +
+          '<td>' + (r.wins || '—') + '</td></tr>';
+      });
+
+      const sinPuntuar = fencers
+        .filter(f => !rows.some(r => r.fencerId === f.id))
+        .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+      sinPuntuar.forEach(f => {
+        html += '<tr><td class="muted">—</td><td class="name muted">' + esc(f.name) + '</td>' +
+          '<td class="muted">0</td><td class="muted">0</td><td class="muted">—</td><td class="muted">—</td></tr>';
+      });
+      html += '</tbody></table></div>';
+      if (sinPuntuar.length) {
+        html += '<p class="muted">Los tiradores del final todavía no han terminado ninguna competición.</p>';
+      }
+      html += '</div>';
+
+      html += '<div class="card"><h2>Competiciones que suman</h2><ul class="list">';
+      scored.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).forEach(c => {
+        const campeon = c.results.find(r => r.position === 1);
+        html += '<li class="tap-row" data-act="open-comp" data-id="' + esc(c.id) + '">' +
+          '<div class="grow"><strong>' + esc(c.name) + '</strong>' +
+          '<div class="muted">' + esc(formatDate(c.date)) +
+          (campeon ? ' · ganó ' + esc(fullNameOf(campeon.fencerId)) : '') + '</div></div></li>';
+      });
+      html += '</ul><p class="muted">El ranking no se guarda como un total: se vuelve a sumar cada vez a ' +
+        'partir de estas competiciones. Si corriges un resultado, retiras a un tirador o desmarcas una ' +
+        'competición en su pestaña «Final», el ranking se pone al día solo.</p></div>';
+
+      const excluidas = competitions.filter(c =>
+        c.bracket && Bracket.isComplete(c.bracket) && c.countsForRanking === false);
+      if (excluidas.length) {
+        html += '<div class="card"><h2>Fuera del ranking</h2><ul class="list">' +
+          excluidas.map(c => '<li class="tap-row" data-act="open-comp" data-id="' + esc(c.id) + '">' +
+            '<span class="grow">' + esc(c.name) + '</span><span class="badge out">No suma</span></li>').join('') +
+          '</ul></div>';
+      }
+    }
+
+    html += '<div class="card"><h2>Copia de seguridad</h2>' +
+      '<p class="muted">Los datos viven solo en este dispositivo. Descarga una copia de vez en cuando ' +
+      'para no perder el histórico si cambias de móvil o se borran los datos del navegador.</p>' +
+      '<button class="wide primary" data-act="export-backup">Descargar copia de seguridad</button>' +
+      '<button class="wide" style="margin-top:10px" data-act="import-backup">Restaurar desde una copia</button>' +
+      '<input type="file" id="import-file" accept="application/json,.json" hidden>' +
+      '<p class="muted">Al restaurar no se borra nada: se añade lo que falte y se actualiza lo que ' +
+      'venga más reciente en la copia.</p></div>';
+
+    main.innerHTML = html;
+    bottom.innerHTML = '';
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Copia de seguridad
+   * ------------------------------------------------------------------ */
+
+  function exportBackup() {
+    const data = {
+      app: 'poules-esgrima',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      fencers: fencers,
+      competitions: competitions
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'poules-copia-' + todayISO() + '.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast('Copia descargada');
+  }
+
+  function importBackup(file) {
+    const reader = new FileReader();
+    reader.onerror = () => alert('No se ha podido leer el fichero.');
+    reader.onload = () => {
+      let data = null;
+      try { data = JSON.parse(reader.result); } catch (e) { data = null; }
+      if (!data || data.app !== 'poules-esgrima' || !Array.isArray(data.fencers)) {
+        alert('Ese fichero no es una copia de seguridad de esta aplicación.');
+        return;
+      }
+      const cuantas = (data.competitions || []).length;
+      const aviso = 'La copia es del ' + formatDate((data.exportedAt || '').slice(0, 10)) + '.\n\n' +
+        'Contiene ' + data.fencers.length + ' tiradores y ' + cuantas +
+        (cuantas === 1 ? ' competición.' : ' competiciones.') + '\n\n' +
+        'Se añadirá lo que te falte y se actualizará lo que en la copia sea más reciente. ' +
+        'No se borra nada de lo que ya tienes. ¿Continuar?';
+      if (!confirm(aviso)) return;
+      mergeBackup(data).then(n => {
+        render();
+        alert('Restauración terminada.\n\n' +
+          n.fencers + ' tiradores y ' + n.competitions + ' competiciones incorporados o actualizados.');
+      });
+    };
+    reader.readAsText(file);
+  }
+
+  function mergeBackup(data) {
+    const jobs = [];
+    let nf = 0, nc = 0;
+
+    (data.fencers || []).forEach(f => {
+      if (!f || !f.id || !f.name) return;
+      if (!fencerById(f.id)) { fencers.push(f); jobs.push(DB.put('fencers', f)); nf++; }
+    });
+
+    (data.competitions || []).forEach(c => {
+      if (!c || !c.id || !Array.isArray(c.participantIds)) return;
+      const i = competitions.findIndex(x => x.id === c.id);
+      if (i < 0) {
+        competitions.push(c);
+        jobs.push(DB.put('competitions', c));
+        nc++;
+      } else if ((c.updatedAt || 0) > (competitions[i].updatedAt || 0)) {
+        competitions[i] = c;
+        jobs.push(DB.put('competitions', c));
+        nc++;
+      }
+    });
+
+    return Promise.all(jobs).then(() => ({ fencers: nf, competitions: nc }));
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Incorporaciones y bajas
+   * ------------------------------------------------------------------ */
+
+  function lateAdd() {
+    const existingId = $('#late-existing').value;
+    const newName = $('#late-new').value.trim();
+    const pouleIndex = parseInt($('#late-poule').value, 10) || 0;
+
+    if (!existingId && !newName) { toast('Elige un tirador o escribe un nombre'); return; }
+
+    const paso = existingId ? Promise.resolve(fencerById(existingId)) : addFencer(newName);
+    paso.then(f => {
+      if (!f) return;
+      if (comp.participantIds.indexOf(f.id) >= 0) { toast('Ese tirador ya está en la competición'); return; }
+      const poule = comp.poules[pouleIndex];
+      comp.participantIds.push(f.id);
+      Poules.addFencerToPoule(poule, f.id);
+      state.lateAdd = false;
+      state.pouleIndex = pouleIndex;
+      saveComp().then(() => { render(); toast(f.name + ' se incorpora a ' + poule.name); });
+    });
+  }
+
+  function withdrawFencer(id) {
+    const keep = comp.config.keepResultsOnWithdraw !== false;
+    const aviso = '¿Retirar a ' + fullNameOf(id) + ' de la competición?\n\n' +
+      'Sus asaltos pendientes quedarán como no disputados.\n' +
+      (keep ? 'Los que ya ha jugado se mantienen y siguen contando.'
+            : 'Los que ya ha jugado también se borrarán.') +
+      (comp.bracket ? '\nEn el cuadro de directas, sus rivales pasarán de ronda sin combatir.' : '');
+    if (!confirm(aviso)) return;
+
+    Poules.withdraw(comp.poules, id, keep);
+    if (comp.bracket) Bracket.applyWithdrawal(comp.bracket, id);
+    comp.withdrawnIds = (comp.withdrawnIds || []).filter(x => x !== id).concat([id]);
+    saveComp().then(() => { render(); toast(fullNameOf(id) + ' retirado'); });
+  }
+
+  /*
+   * Deshacer una retirada. Solo mientras no haya cuadro de directas: una vez
+   * generado, los pases por retirada ya han movido el cuadro.
+   */
+  function reinstateFencer(id) {
+    if (!confirm('¿Reincorporar a ' + fullNameOf(id) + ' a la competición? ' +
+      'Sus asaltos sin disputar volverán a estar pendientes. Los resultados que se ' +
+      'hubieran borrado al retirarlo no se pueden recuperar.')) return;
+    Poules.reinstate(comp.poules, id);
+    comp.withdrawnIds = (comp.withdrawnIds || []).filter(x => x !== id);
+    saveComp().then(() => { render(); toast(fullNameOf(id) + ' reincorporado'); });
+  }
+
+  /* ------------------------------------------------------------------ *
    * Cabecera y navegación
    * ------------------------------------------------------------------ */
 
@@ -954,20 +1376,22 @@
   }
 
   function goBack() {
-    if (state.screen === 'comp' || state.screen === 'fencers' || state.screen === 'new') {
-      if (state.screen === 'new' && draft && draft.participantIds.length &&
-        !confirm('Se perderá la competición que estabas creando. ¿Salir?')) return;
-      draft = null;
-      comp = null;
-      state.screen = 'home';
-      render();
-    }
+    if (state.screen === 'home') return;
+    if (state.screen === 'new' && draft && draft.participantIds.length &&
+      !confirm('Se perderá la competición que estabas creando. ¿Salir?')) return;
+    draft = null;
+    comp = null;
+    state.screen = 'home';
+    state.lateAdd = false;
+    state.editPoints = false;
+    render();
   }
 
   function render() {
     window.scrollTo(0, 0);
     if (state.screen === 'home') renderHome();
     else if (state.screen === 'fencers') renderFencers();
+    else if (state.screen === 'ranking') renderClubRanking();
     else if (state.screen === 'new') renderNew();
     else if (state.screen === 'comp') renderComp();
   }
@@ -1071,6 +1495,33 @@
       case 'de-match': openDeMatch(node.getAttribute('data-id')); break;
       case 'de-round': state.deRound = parseInt(node.getAttribute('data-r'), 10); render(); break;
       case 'de-round-auto': state.deRound = null; render(); break;
+
+      case 'screen-ranking': state.screen = 'ranking'; render(); break;
+      case 'export-backup': exportBackup(); break;
+      case 'import-backup': $('#import-file').click(); break;
+
+      case 'late-add-open': state.lateAdd = true; render(); break;
+      case 'late-add-cancel': state.lateAdd = false; render(); break;
+      case 'late-add-do': lateAdd(); break;
+      case 'withdraw': withdrawFencer(node.getAttribute('data-id')); break;
+      case 'reinstate': reinstateFencer(node.getAttribute('data-id')); break;
+      case 'toggle-keep':
+        comp.config.keepResultsOnWithdraw = comp.config.keepResultsOnWithdraw === false;
+        saveComp().then(render);
+        break;
+
+      case 'toggle-counts':
+        comp.countsForRanking = comp.countsForRanking === false;
+        saveComp().then(render);
+        break;
+      case 'points-edit': state.editPoints = true; render(); break;
+      case 'points-save': savePointsTable(); break;
+      case 'points-add': addPointsTier(); break;
+      case 'points-remove': removePointsTier(parseInt(node.getAttribute('data-i'), 10)); break;
+      case 'points-reset':
+        comp.config.pointsTable = Ranking.defaultTable();
+        render();
+        break;
       case 'close-poules': closePoules(); break;
       case 'regen-bracket': regenBracket(); break;
       case 'reshuffle': reshuffle(); break;
@@ -1079,6 +1530,12 @@
 
   /* Campos del borrador de competición nueva */
   document.addEventListener('change', function (ev) {
+    if (ev.target.id === 'import-file') {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (file) importBackup(file);
+      return;
+    }
     const sel = ev.target.closest('[data-act="move-fencer"]');
     if (sel) {
       moveFencer(sel.getAttribute('data-id'), parseInt(sel.value, 10));

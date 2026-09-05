@@ -5,6 +5,14 @@
 const Bracket = (function () {
   'use strict';
 
+  /*
+   * Un combate está resuelto si se ha jugado, si alguien pasó exento, o si
+   * el rival se retiró de la competición (walkover: pasa sin combatir).
+   */
+  function isResolved(match) {
+    return match.status === 'played' || match.status === 'bye' || match.status === 'walkover';
+  }
+
   /* Siguiente potencia de dos igual o mayor que n (mínimo 2). */
   function sizeFor(n) {
     let s = 2;
@@ -118,6 +126,16 @@ const Bracket = (function () {
         }
 
         if (m.status === 'bye') m.status = 'pending';
+
+        // Walkover: el ganador está fijado a mano porque el rival se retiró.
+        if (m.status === 'walkover') {
+          if (m.winnerId !== m.aId && m.winnerId !== m.bId) {
+            m.status = 'pending';
+            m.winnerId = null;
+          }
+          return;
+        }
+
         if (m.status === 'played' && m.scoreA !== null && m.scoreB !== null && m.scoreA !== m.scoreB) {
           m.winnerId = m.scoreA > m.scoreB ? m.aId : m.bId;
         } else {
@@ -137,6 +155,48 @@ const Bracket = (function () {
     match.scoreB = scoreB;
     match.status = 'played';
     recalculate(bracket);
+    return bracket;
+  }
+
+  /*
+   * El rival se ha retirado de la competición: el otro pasa de ronda sin
+   * combatir y el combate se queda sin marcador.
+   */
+  function setWalkover(bracket, matchId, winnerId) {
+    const match = findMatch(bracket, matchId);
+    if (!match) throw new Error('Combate no encontrado: ' + matchId);
+    if (winnerId !== match.aId && winnerId !== match.bId) {
+      throw new Error('El ganador no está en ese combate.');
+    }
+    match.scoreA = null;
+    match.scoreB = null;
+    match.winnerId = winnerId;
+    match.status = 'walkover';
+    recalculate(bracket);
+    return bracket;
+  }
+
+  /*
+   * Da por resueltos todos los combates pendientes en los que aparezca un
+   * tirador retirado: su rival pasa de ronda.
+   */
+  function applyWithdrawal(bracket, fencerId) {
+    for (let pass = 0; pass < bracket.rounds.length; pass++) {
+      let changed = false;
+      bracket.rounds.forEach(round => round.matches.forEach(m => {
+        if (isResolved(m) || !m.aId || !m.bId) return;
+        if (m.aId !== fencerId && m.bId !== fencerId) return;
+        const rival = m.aId === fencerId ? m.bId : m.aId;
+        if (rival === fencerId) return;
+        m.scoreA = null;
+        m.scoreB = null;
+        m.winnerId = rival;
+        m.status = 'walkover';
+        changed = true;
+      }));
+      recalculate(bracket);
+      if (!changed) break;
+    }
     return bracket;
   }
 
@@ -164,7 +224,7 @@ const Bracket = (function () {
   function progress(bracket) {
     let done = 0;
     bracket.rounds.forEach(r => r.matches.forEach(m => {
-      if (m.status === 'played') done++;
+      if (m.status === 'played' || m.status === 'walkover') done++;
     }));
     return { done, total: Math.max(0, bracket.seededIds.length - 1) };
   }
@@ -202,7 +262,7 @@ const Bracket = (function () {
     for (let r = totalRounds - 2; r >= 0; r--) {
       const losers = [];
       bracket.rounds[r].matches.forEach(m => {
-        if (m.status !== 'played' || !m.winnerId) return;
+        if (!m.winnerId || (m.status !== 'played' && m.status !== 'walkover')) return;
         const loser = m.aId === m.winnerId ? m.bId : m.aId;
         if (loser) losers.push(loser);
       });
@@ -226,7 +286,8 @@ const Bracket = (function () {
   }
 
   return {
-    sizeFor, seedSlots, build, recalculate, setResult, findMatch,
+    sizeFor, seedSlots, build, recalculate, setResult, setWalkover,
+    applyWithdrawal, findMatch, isResolved,
     champion, isComplete, progress, finalRanking, roundName
   };
 })();
