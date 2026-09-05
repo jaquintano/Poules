@@ -13,6 +13,8 @@
   --loss: #b03a3a;
   --warn: #a86b00;
   --warn-soft: #fdf3dd;
+  --win-soft: #ddefe4;
+  --loss-soft: #f7e2e2;
   --radius: 10px;
   --tap: 44px;
 }
@@ -31,6 +33,8 @@
     --loss: #e8776f;
     --warn: #e0b050;
     --warn-soft: #2e2718;
+    --win-soft: #16301f;
+    --loss-soft: #33201f;
   }
 }
 
@@ -163,6 +167,8 @@ ul.list li:last-child { border-bottom: 0; }
 }
 .badge.done { background: var(--accent-soft); color: var(--accent); }
 .badge.warn { background: var(--warn-soft); color: var(--warn); }
+.badge.ok { background: var(--win-soft); color: var(--win); }
+.badge.out { background: var(--loss-soft); color: var(--loss); }
 
 /* --- Tablas --- */
 
@@ -204,37 +210,88 @@ table.cross td.cell.loss { color: var(--loss); }
 .bout .winner { font-weight: 700; }
 .bout .void { text-decoration: line-through; color: var(--text-soft); }
 
-/* --- Cuadro de eliminación directa --- */
+/* --- Cuadro de eliminación directa: ronda en curso --- */
 
-.bracket {
-  display: flex;
-  gap: 14px;
-  overflow-x: auto;
-  padding-bottom: 8px;
-  -webkit-overflow-scrolling: touch;
-}
-.bracket .round { flex: 0 0 190px; }
-.bracket .round h4 {
-  margin: 0 0 8px;
-  font-size: 12px;
-  text-transform: uppercase;
-  color: var(--text-soft);
-  letter-spacing: .04em;
-}
-.match {
+.round-nav { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; }
+.round-nav button { flex: 0 0 50px; min-height: 46px; padding: 0; font-size: 22px; line-height: 1; }
+.round-nav-title { flex: 1; text-align: center; line-height: 1.25; min-width: 0; }
+.round-nav-title span { display: block; font-size: 12px; }
+
+.de-cards { display: grid; gap: 10px; }
+.de-card {
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  margin-bottom: 10px;
+  border-radius: 10px;
   overflow: hidden;
-  cursor: pointer;
+  background: var(--surface);
 }
-.match .slot { display: flex; justify-content: space-between; gap: 6px; padding: 7px 9px; font-size: 14px; }
-.match .slot + .slot { border-top: 1px solid var(--line); }
-.match .slot .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.match .slot.win { font-weight: 700; color: var(--win); }
-.match .slot.empty { color: var(--text-soft); font-style: italic; }
-.match.playable { border-color: var(--accent); border-width: 2px; }
+.de-card.playable { border-color: var(--accent); border-width: 2px; cursor: pointer; }
+.de-card.played { cursor: pointer; }
+.de-card.waiting { opacity: .55; }
+.de-slot { display: flex; align-items: center; gap: 9px; padding: 12px; }
+.de-slot + .de-slot { border-top: 1px solid var(--line); }
+.de-slot .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.de-slot .pts { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 26px; text-align: right; }
+.de-slot.win { color: var(--win); font-weight: 700; }
+.de-slot.empty { color: var(--text-soft); font-style: italic; }
+.de-note { padding: 7px 12px; font-size: 12px; color: var(--text-soft); background: var(--surface-2); }
+
+/* Número de cabeza de serie (puesto tras las poules) */
+.seed {
+  flex: 0 0 auto;
+  min-width: 24px;
+  height: 24px;
+  line-height: 24px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text-soft);
+}
+
+/* --- Cuadro de eliminación directa: árbol completo --- */
+
+.tree-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -14px; padding: 0 14px 10px; }
+.tree { position: relative; }
+.tree svg {
+  position: absolute;
+  left: 0;
+  overflow: visible;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+.tree-label {
+  position: absolute;
+  top: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree-match {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.tree-match.playable { border-color: var(--accent); border-width: 2px; cursor: pointer; }
+.tree-match.focus { box-shadow: 0 0 0 3px var(--accent-soft); }
+.tree .ts { flex: 1; display: flex; align-items: center; gap: 5px; padding: 0 7px; font-size: 12px; min-width: 0; }
+.tree .ts + .ts { border-top: 1px solid var(--line); }
+.tree .ts span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree .ts b { font-variant-numeric: tabular-nums; }
+.tree .ts em { font-style: normal; font-size: 10px; font-weight: 700; color: var(--text-soft); min-width: 13px; }
+.tree .ts.win { color: var(--win); font-weight: 700; }
+.tree .ts.empty { color: var(--text-soft); font-style: italic; }
 
 /* --- Diálogo de resultado --- */
 
@@ -313,7 +370,7 @@ dialog .dlg-body h3 { margin-top: 0; text-transform: none; font-size: 15px; lett
 }
 .notice.info { background: var(--accent-soft); color: var(--accent); }
 
-.empty { text-align: center; color: var(--text-soft); padding: 30px 10px; }
+.empty-state { text-align: center; color: var(--text-soft); padding: 30px 10px; }
 
 .toast {
   position: fixed;

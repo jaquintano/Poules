@@ -11,7 +11,8 @@
    * Estado
    * ------------------------------------------------------------------ */
 
-  const state = { screen: 'home', tab: 'poules', pouleIndex: 0 };
+  // deRound = null significa "seguir automáticamente a la ronda en juego".
+  const state = { screen: 'home', tab: 'poules', pouleIndex: 0, deRound: null };
   let fencers = [];        // todos los tiradores del club
   let competitions = [];   // resumen de todas las competiciones
   let comp = null;         // la competición abierta ahora mismo
@@ -120,7 +121,7 @@
 
     let html = '';
     if (!list.length) {
-      html += '<div class="card"><div class="empty">Todavía no hay ninguna competición.<br>Empieza creando una.</div></div>';
+      html += '<div class="card"><div class="empty-state">Todavía no hay ninguna competición.<br>Empieza creando una.</div></div>';
     } else {
       html += '<div class="card"><h2>Competiciones</h2><ul class="list">';
       list.forEach(c => {
@@ -167,7 +168,7 @@
 
     html += '<div class="card"><h2>Listado</h2>';
     if (!fencers.length) {
-      html += '<div class="empty">Aún no hay tiradores.</div>';
+      html += '<div class="empty-state">Aún no hay tiradores.</div>';
     } else {
       html += '<ul class="list">';
       fencers.slice().sort((a, b) => a.name.localeCompare(b.name, 'es')).forEach(f => {
@@ -230,7 +231,7 @@
       '<button class="primary" data-act="quick-add">Añadir</button></div>';
 
     if (!fencers.length) {
-      html += '<div class="empty">No hay tiradores en el club todavía. Añádelos aquí arriba.</div>';
+      html += '<div class="empty-state">No hay tiradores en el club todavía. Añádelos aquí arriba.</div>';
     } else {
       html += '<div class="row wrap" style="margin:10px 0">' +
         '<button class="small" data-act="select-all">Marcar todos</button>' +
@@ -336,6 +337,7 @@
       state.screen = 'comp';
       state.tab = 'poules';
       state.pouleIndex = 0;
+      state.deRound = null;
       render();
       toast('Competición creada');
     });
@@ -413,7 +415,7 @@
     }
 
     const poule = comp.poules[Math.min(state.pouleIndex, comp.poules.length - 1)];
-    if (!poule) return '<div class="card"><div class="empty">No hay poules.</div></div>';
+    if (!poule) return '<div class="card"><div class="empty-state">No hay poules.</div></div>';
 
     html += '<div class="card"><h2>' + esc(poule.name) + ' — asaltos</h2>' +
       '<p class="muted">A ' + comp.config.pouleTouches + ' tocados / ' + comp.config.pouleMinutes +
@@ -528,21 +530,44 @@
         'Decide tú el orden entre ellos: sorteo o asalto de desempate.</div>';
     }
 
+    /*
+     * Quién pasa a la directa. Si el cuadro ya está generado, manda la lista
+     * real de clasificados; si todavía no, se muestra la previsión según el
+     * porcentaje de eliminación configurado.
+     */
+    const decided = !!comp.bracket;
+    const qualifiedSet = decided ? new Set(comp.qualifiedIds) : null;
+    const cut = decided
+      ? comp.qualifiedIds.length
+      : qualifiedCount(rows.length, comp.config.eliminate, comp.config.eliminatePercent);
+    const isQualified = r => decided ? qualifiedSet.has(r.fencerId) : r.position <= cut;
+
     html += '<div class="card"><h2>Clasificación tras las poules</h2><div class="table-scroll"><table><thead><tr>' +
-      '<th>#</th><th class="name">Tirador</th><th>V</th><th>M</th><th>V/M</th><th>TD</th><th>TR</th><th>Ind.</th>' +
+      '<th>#</th><th class="name">Tirador</th><th>Estado</th>' +
+      '<th>V</th><th>M</th><th>V/M</th><th>TD</th><th>TR</th><th>Ind.</th>' +
       '</tr></thead><tbody>';
     rows.forEach(r => {
+      const ok = isQualified(r);
       html += '<tr class="' + (r.tied ? 'tied' : '') + '">' +
         '<td>' + r.position + '</td>' +
         '<td class="name">' + esc(fullNameOf(r.fencerId)) + '</td>' +
+        '<td><span class="badge ' + (ok ? 'ok' : 'out') + '">' + (ok ? 'Clasificado' : 'Eliminado') + '</span></td>' +
         '<td>' + r.V + '</td><td>' + r.M + '</td>' +
         '<td>' + (r.M ? r.ratio.toFixed(3).slice(1) : '—') + '</td>' +
         '<td>' + r.TD + '</td><td>' + r.TR + '</td>' +
-        '<td>' + (r.ind > 0 ? '+' : '') + r.ind + '</td></tr>';
+        '<td>' + (r.ind > 0 ? '+' : '') + r.ind + '</td>' +
+        '</tr>';
     });
     html += '</tbody></table></div>' +
       '<p class="muted">Orden: primero V/M (victorias entre asaltos disputados), ' +
-      'luego el indicador (tocados dados menos recibidos) y por último los tocados dados.</p></div>';
+      'luego el indicador (tocados dados menos recibidos) y por último los tocados dados.' +
+      (decided
+        ? ''
+        : (comp.config.eliminate
+          ? ' Se eliminará al ' + comp.config.eliminatePercent + '%: pasarían ' + cut + ' de ' + rows.length +
+            ' tiradores. La columna «Estado» es una previsión hasta que cierres las poules.'
+          : ' No hay eliminación configurada: pasan todos a la directa.')) +
+      '</p></div>';
 
     if (comp.bracket) {
       html += '<div class="card"><h2>Clasificados para la directa</h2><ol>';
@@ -561,45 +586,172 @@
 
   /* --- Vista: cuadro de eliminación directa --- */
 
+  /*
+   * "Ronda en juego": la primera que todavía tiene algún combate por
+   * resolver. Es la que la app muestra sola, sin que haya que buscarla.
+   * Cuando ya está todo jugado, la final.
+   */
+  function activeRound(br) {
+    for (let r = 0; r < br.rounds.length; r++) {
+      if (br.rounds[r].matches.some(m => m.status !== 'played' && m.status !== 'bye')) return r;
+    }
+    return br.rounds.length - 1;
+  }
+
+  /* Número de cabeza de serie = puesto en la clasificación tras las poules. */
+  function seedOf(id) {
+    const i = comp.bracket.seededIds.indexOf(id);
+    return i < 0 ? '' : (i + 1);
+  }
+
   function viewBracket() {
     const br = comp.bracket;
+    const active = activeRound(br);
+    const shown = state.deRound === null
+      ? active
+      : Math.max(0, Math.min(br.rounds.length - 1, state.deRound));
+    const round = br.rounds[shown];
+
     let html = '<div class="card"><h2>Cuadro de ' + br.size + '</h2>' +
       '<p class="muted">A ' + comp.config.deTouches + ' tocados (' +
       (comp.config.deTouches === 15 ? '3' : '2') + ' periodos de ' + comp.config.pouleMinutes + ' min). ' +
-      'Toca un combate para meter el resultado; el ganador avanza solo.</p>';
+      'El ganador avanza solo al guardar el resultado.</p>';
 
-    html += '<div class="bracket">';
-    br.rounds.forEach(round => {
-      html += '<div class="round"><h4>' + esc(round.name) + '</h4>';
-      round.matches.forEach(m => {
-        const playable = m.aId && m.bId;
-        html += '<div class="match ' + (playable && m.status !== 'played' ? 'playable' : '') + '"' +
-          (playable ? ' data-act="de-match" data-id="' + esc(m.id) + '"' : '') + '>' +
-          matchSlot(m, 'a') + matchSlot(m, 'b') + '</div>';
-      });
-      html += '</div>';
-    });
+    /* Navegador de rondas: adelante y atrás a mano */
+    html += '<div class="round-nav">' +
+      '<button data-act="de-round" data-r="' + (shown - 1) + '"' +
+      (shown === 0 ? ' disabled' : '') + ' aria-label="Ronda anterior">&#8249;</button>' +
+      '<div class="round-nav-title"><strong>' + esc(round.name) + '</strong>' +
+      '<span class="muted">Ronda ' + (shown + 1) + ' de ' + br.rounds.length +
+      (shown === active ? ' · en juego' : '') + '</span></div>' +
+      '<button data-act="de-round" data-r="' + (shown + 1) + '"' +
+      (shown === br.rounds.length - 1 ? ' disabled' : '') + ' aria-label="Ronda siguiente">&#8250;</button>' +
+      '</div>';
+
+    if (shown !== active) {
+      html += '<button class="wide" data-act="de-round-auto">Volver a la ronda en juego (' +
+        esc(br.rounds[active].name) + ')</button>';
+    }
+
+    html += '<div class="de-cards">';
+    round.matches.forEach(m => { html += deCard(m, shown); });
     html += '</div>';
 
     const champ = Bracket.champion(br);
     if (champ) {
-      html += '<p class="notice info" style="margin-top:12px">Campeón: <strong>' + esc(fullNameOf(champ)) + '</strong></p>';
+      html += '<p class="notice info">Campeón: <strong>' + esc(fullNameOf(champ)) + '</strong></p>';
     }
+    html += '</div>';
+
+    html += '<div class="card"><h2>Cuadro completo</h2>' +
+      '<p class="muted">La ronda que estás viendo arriba aparece resaltada. Se desplaza a los lados.</p>' +
+      bracketTree(br, shown) + '</div>';
+
+    return html;
+  }
+
+  /* Un combate de la ronda en curso, en grande y fácil de tocar. */
+  function deCard(m, roundIndex) {
+    const playable = m.aId && m.bId;
+    let cls = 'de-card';
+    if (m.status === 'played') cls += ' played';
+    else if (playable) cls += ' playable';
+    else cls += ' waiting';
+
+    let html = '<div class="' + cls + '"' +
+      (playable ? ' data-act="de-match" data-id="' + esc(m.id) + '"' : '') + '>' +
+      deCardSlot(m, 'a', roundIndex) + deCardSlot(m, 'b', roundIndex);
+
+    if (m.status === 'bye') html += '<div class="de-note">Exento: pasa de ronda sin combatir</div>';
+    else if (!playable) html += '<div class="de-note">Esperando a que se resuelva la ronda anterior</div>';
+    else if (m.status !== 'played') html += '<div class="de-note">Toca para meter el resultado</div>';
+
     html += '</div>';
     return html;
   }
 
-  function matchSlot(m, side) {
+  function deCardSlot(m, side, roundIndex) {
     const id = side === 'a' ? m.aId : m.bId;
     const score = side === 'a' ? m.scoreA : m.scoreB;
     if (!id) {
-      // Solo es un exento de verdad si la primera ronda lo marcó como tal.
-      const label = m.status === 'bye' ? 'exento' : 'por decidir';
-      return '<div class="slot empty"><span class="who">' + label + '</span><span></span></div>';
+      return '<div class="de-slot empty">' + (m.status === 'bye' ? 'exento' : 'por decidir') + '</div>';
     }
     const win = m.winnerId === id;
-    return '<div class="slot ' + (win ? 'win' : '') + '"><span class="who">' + esc(nameOf(id)) + '</span>' +
-      '<span>' + (m.status === 'played' && score !== null ? score : '') + '</span></div>';
+    // El puesto de la clasificación de poules solo se muestra en el primer cuadro.
+    const seed = roundIndex === 0 ? '<span class="seed">' + seedOf(id) + '</span>' : '';
+    return '<div class="de-slot' + (win ? ' win' : '') + '">' + seed +
+      '<span class="who">' + esc(fullNameOf(id)) + '</span>' +
+      '<span class="pts">' + (m.status === 'played' && score !== null ? score : '') + '</span></div>';
+  }
+
+  /*
+   * El cuadro completo dibujado como árbol.
+   *
+   * Cada combate se coloca a mano (en píxeles) para que quede centrado
+   * justo entre los dos combates de los que sale, que es lo que da la
+   * forma de llave típica de los cuadros de eliminación. Las líneas que
+   * los unen se dibujan en un SVG por debajo.
+   */
+  function bracketTree(br, focusRound) {
+    const COL = 158;   // ancho de cada ronda
+    const GAP = 32;    // hueco entre rondas, por donde pasan las líneas
+    const H = 50;      // alto de cada combate
+    const VGAP = 10;   // separación vertical en la primera ronda
+    const TOP = 24;    // sitio para el nombre de la ronda
+
+    const pitch = H + VGAP;
+    const nRounds = br.rounds.length;
+    const width = nRounds * COL + (nRounds - 1) * GAP;
+    const height = pitch * br.rounds[0].matches.length;
+
+    const left = r => r * (COL + GAP);
+    const center = (r, i) => pitch * Math.pow(2, r) * (i + 0.5);
+
+    let paths = '';
+    for (let r = 0; r < nRounds - 1; r++) {
+      br.rounds[r + 1].matches.forEach((m, i) => {
+        const mx = left(r) + COL + GAP / 2;
+        const y2 = center(r + 1, i);
+        [2 * i, 2 * i + 1].forEach(f => {
+          paths += '<path d="M' + (left(r) + COL) + ',' + center(r, f) +
+            ' H' + mx + ' V' + y2 + ' H' + left(r + 1) + '"/>';
+        });
+      });
+    }
+
+    let boxes = '';
+    br.rounds.forEach((round, r) => {
+      boxes += '<div class="tree-label" style="left:' + left(r) + 'px;width:' + COL + 'px">' +
+        esc(round.name) + '</div>';
+      round.matches.forEach((m, i) => {
+        const playable = m.aId && m.bId;
+        boxes += '<div class="tree-match' +
+          (r === focusRound ? ' focus' : '') +
+          (playable && m.status !== 'played' ? ' playable' : '') + '"' +
+          ' style="left:' + left(r) + 'px;top:' + (center(r, i) - H / 2 + TOP) +
+          'px;width:' + COL + 'px;height:' + H + 'px"' +
+          (playable ? ' data-act="de-match" data-id="' + esc(m.id) + '"' : '') + '>' +
+          treeSlot(m, 'a', r) + treeSlot(m, 'b', r) + '</div>';
+      });
+    });
+
+    return '<div class="tree-scroll"><div class="tree" style="width:' + width +
+      'px;height:' + (height + TOP) + 'px">' +
+      '<svg width="' + width + '" height="' + height + '" style="top:' + TOP + 'px">' + paths + '</svg>' +
+      boxes + '</div></div>';
+  }
+
+  function treeSlot(m, side, r) {
+    const id = side === 'a' ? m.aId : m.bId;
+    const score = side === 'a' ? m.scoreA : m.scoreB;
+    if (!id) {
+      return '<div class="ts empty">' + (m.status === 'bye' ? 'exento' : '—') + '</div>';
+    }
+    const win = m.winnerId === id;
+    const seed = r === 0 ? '<em>' + seedOf(id) + '</em>' : '';
+    return '<div class="ts' + (win ? ' win' : '') + '">' + seed +
+      '<span>' + esc(nameOf(id)) + '</span>' +
+      '<b>' + (m.status === 'played' && score !== null ? score : '') + '</b></div>';
   }
 
   /* --- Vista: ranking final --- */
@@ -666,7 +818,7 @@
     function fail(msg) { err.textContent = msg; err.hidden = false; }
 
     if (isNaN(a) || isNaN(b) || a < 0 || b < 0) return fail('Escribe los tocados de los dos tiradores.');
-    if (!dlgContext.allowTie && a === b) return fail('En eliminación directa no puede haber empate.');
+    if (!dlgContext.allowTie && a === b) return fail('No puede haber empate: tiene que haber un ganador del asalto.');
     if (Math.max(a, b) > dlgContext.max) return fail('El máximo son ' + dlgContext.max + ' tocados.');
 
     const save = dlgContext.onSave;
@@ -684,12 +836,13 @@
     if (!bout) return;
     openScore({
       title: poule.name,
-      hint: 'A ' + comp.config.pouleTouches + ' tocados / ' + comp.config.pouleMinutes + ' minutos',
+      hint: 'A ' + comp.config.pouleTouches + ' tocados / ' + comp.config.pouleMinutes +
+        ' minutos. No se admiten empates: tiene que haber un ganador.',
       nameA: fullNameOf(bout.aId),
       nameB: fullNameOf(bout.bId),
       a: bout.scoreA, b: bout.scoreB,
       max: comp.config.pouleTouches,
-      allowTie: true,
+      allowTie: false,
       onSave: (a, b) => {
         bout.scoreA = a; bout.scoreB = b; bout.status = 'played';
         saveComp().then(render);
@@ -743,6 +896,7 @@
     comp.bracket = Bracket.build(comp.qualifiedIds);
     saveComp().then(() => {
       state.tab = 'directas';
+      state.deRound = null;
       render();
       toast('Cuadro de ' + comp.bracket.size + ' generado');
     });
@@ -858,6 +1012,7 @@
         state.screen = 'comp';
         state.tab = c.bracket ? (Bracket.isComplete(c.bracket) ? 'final' : 'directas') : 'poules';
         state.pouleIndex = 0;
+        state.deRound = null;
         render();
         break;
       }
@@ -914,6 +1069,8 @@
       case 'poule': state.pouleIndex = parseInt(node.getAttribute('data-i'), 10); render(); break;
       case 'poule-bout': openPouleBout(node.getAttribute('data-poule'), node.getAttribute('data-bout')); break;
       case 'de-match': openDeMatch(node.getAttribute('data-id')); break;
+      case 'de-round': state.deRound = parseInt(node.getAttribute('data-r'), 10); render(); break;
+      case 'de-round-auto': state.deRound = null; render(); break;
       case 'close-poules': closePoules(); break;
       case 'regen-bracket': regenBracket(); break;
       case 'reshuffle': reshuffle(); break;

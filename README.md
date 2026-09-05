@@ -50,13 +50,23 @@ Queda como un icono más, sin barra del navegador.
   El orden de los asaltos dentro de cada poule sigue la tabla habitual de la
   FIE para poules de 4 a 7.
 - **Resultados de poule**: lista de asaltos y tabla cruzada; se toca y se mete
-  el resultado final del asalto. No hay marcador en vivo ni cronómetro.
-- **Clasificación**: V/M → indicador (TD-TR) → tocados dados. Si dos tiradores
-  empatan en los tres criterios, la app los marca en amarillo y avisa para que
-  lo resuelvas tú (sorteo o asalto de desempate).
+  el resultado final del asalto. No hay marcador en vivo ni cronómetro. **No se
+  admiten empates**: tiene que haber un ganador en cada asalto.
+- **Clasificación**: V/M → indicador (TD-TR) → tocados dados, con una columna
+  **Clasificado / Eliminado** (previsión mientras las poules siguen abiertas,
+  definitiva en cuanto se genera el cuadro). Si dos tiradores empatan en los
+  tres criterios, la app los marca en amarillo y avisa para que lo resuelvas tú
+  (sorteo o asalto de desempate).
 - **Cuadro de eliminación directa**: tamaño = siguiente potencia de dos, exentos
   para los mejor clasificados y siembra estándar (el 1º y el 2º solo se cruzan
-  en la final). El ganador avanza solo al guardar el resultado.
+  en la final). El ganador avanza solo al guardar el resultado. Se ve de dos
+  formas a la vez:
+  - la **ronda en juego**, que la app muestra sola y va cambiando según se
+    completa cada ronda, con flechas ‹ › para adelantar o retroceder a mano y
+    un botón para volver a la ronda en curso;
+  - el **cuadro completo en forma de árbol**, con la ronda que estás viendo
+    resaltada. En el primer cuadro, cada tirador lleva al lado su puesto en la
+    clasificación tras las poules.
 - **Ranking final**: campeón, finalista, los **dos semifinalistas empatados en
   3ª posición** (no hay combate por el tercer puesto) y el resto por rondas;
   los eliminados tras poules van detrás en el orden de la clasificación.
@@ -116,7 +126,7 @@ convención de la esgrima de competición (FIE / RFEE / FME), pero aplicados de
 forma simplificada y con parámetros libres: esto es una competición interna y
 amistosa, no una prueba oficial.
 
-Una diferencia deliberada: la app **permite guardar un asalto de poule empatado**
-(por ejemplo 4-4 al acabar el tiempo). En ese caso no se anota victoria para
-ninguno de los dos, pero el asalto sí cuenta como disputado. En una competición
-oficial habría un minuto de desempate.
+En las poules **no se admiten empates**: si al acabar el tiempo el marcador
+está igualado, hay que resolverlo en la pista (por ejemplo con un tocado de
+desempate, como el minuto con prioridad de la competición oficial) y meter en
+la app el resultado ya desempatado.

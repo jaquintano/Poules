@@ -8,7 +8,7 @@
  *
  * IMPORTANTE al publicar cambios: sube el número de CACHE_VERSION.
  */
-const CACHE_VERSION = 'poules-v1';
+const CACHE_VERSION = 'poules-v2';
 
 const ASSETS = [
   './',
