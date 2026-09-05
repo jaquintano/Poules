@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12507e">
+<title>Poules — Competiciones de esgrima</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Poules">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<header class="top">
+  <button id="btn-back" hidden>&#8592;</button>
+  <h1 id="title">Poules<span class="sub" id="subtitle">Competiciones de esgrima</span></h1>
+</header>
+
+<main id="main"></main>
+
+<div id="bottom"></div>
+
+<!-- Diálogo para introducir el resultado de un asalto -->
+<dialog id="dlg-score">
+  <form method="dialog" class="dlg-body" id="score-form">
+    <h3 id="score-title">Resultado del asalto</h3>
+    <p class="muted" id="score-hint"></p>
+    <div class="score-entry">
+      <div class="who">
+        <div class="nm" id="score-name-a"></div>
+        <input type="number" id="score-a" inputmode="numeric" min="0" max="99" step="1">
+        <div class="stepper">
+          <button type="button" data-step="a,-1">&#8722;</button>
+          <button type="button" data-step="a,1">+</button>
+        </div>
+      </div>
+      <div class="vs">&#8211;</div>
+      <div class="who">
+        <div class="nm" id="score-name-b"></div>
+        <input type="number" id="score-b" inputmode="numeric" min="0" max="99" step="1">
+        <div class="stepper">
+          <button type="button" data-step="b,-1">&#8722;</button>
+          <button type="button" data-step="b,1">+</button>
+        </div>
+      </div>
+    </div>
+    <p class="notice" id="score-error" hidden></p>
+    <div class="dlg-actions">
+      <button type="button" id="score-cancel">Cancelar</button>
+      <button type="button" class="primary" id="score-save">Guardar</button>
+    </div>
+    <div class="dlg-actions" id="score-extra"></div>
+  </form>
+</dialog>
+
+<script src="js/poules.js"></script>
+<script src="js/bracket.js"></script>
+<script src="js/db.js"></script>
+<script src="js/app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () { /* sin conexión o file:// */ });
+    });
+  }
+</script>
+</body>
+</html>
