@@ -17,6 +17,15 @@
   --loss-soft: #f7e2e2;
   --radius: 10px;
   --tap: 44px;
+
+  /* Tabla cruzada de poule, tomado de las hojas de Engarde. El verde menta
+     es el color propio de la victoria y se mantiene igual en claro y en
+     oscuro; los neutros sí cambian con el tema. */
+  --poule-win: #4dd4ac;
+  --poule-win-text: #11312a;
+  --poule-cell: #f1f2f4;
+  --poule-cell-text: #414141;
+  --poule-self: #3c3c3c;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -35,6 +44,11 @@
     --warn-soft: #2e2718;
     --win-soft: #16301f;
     --loss-soft: #33201f;
+
+    /* El verde de victoria no cambia: es la seña de identidad de la hoja. */
+    --poule-cell: #2b333f;
+    --poule-cell-text: #dce3ec;
+    --poule-self: #0c1016;
   }
 }
 
@@ -184,13 +198,49 @@ th { font-size: 12px; color: var(--text-soft); font-weight: 600; }
 td.name, th.name { text-align: left; white-space: normal; min-width: 110px; }
 tr.tied td { background: var(--warn-soft); }
 
-/* Tabla cruzada de la poule */
-table.cross td.self { background: var(--surface-2); }
-table.cross td.cell { cursor: pointer; font-variant-numeric: tabular-nums; }
-table.cross td.cell.pending { color: var(--text-soft); }
-table.cross td.cell.win { color: var(--win); font-weight: 700; }
-table.cross td.cell.loss { color: var(--loss); }
-table.cross td.voided { color: var(--text-soft); opacity: .55; cursor: default; }
+/* Tabla cruzada de la poule.
+   Imita las hojas de poule de Engarde: cada resultado es un cuadro
+   redondeado, verde menta cuando es victoria y gris claro cuando es
+   derrota, y la casilla de una tiradora consigo misma va en oscuro. */
+table.cross { border-collapse: separate; border-spacing: 3px; }
+table.cross th,
+table.cross td { border-bottom: 0; padding: 0; }
+table.cross th { padding-bottom: 2px; }
+/* Una línea por tiradora, como en la hoja impresa: si el nombre no cabe se
+   corta con puntos suspensivos. El número de delante es el que la identifica
+   en las columnas, y el nombre completo está en la clasificación de abajo. */
+table.cross td.name {
+  padding-right: 8px;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: .2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 94px;
+  min-width: 0;
+}
+table.cross th.name { min-width: 0; }
+table.cross td.self,
+table.cross td.cell {
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+table.cross td.self { background: var(--poule-self); }
+table.cross td.cell {
+  background: var(--poule-cell);
+  color: var(--poule-cell-text);
+  cursor: pointer;
+}
+table.cross td.cell.win { background: var(--poule-win); color: var(--poule-win-text); }
+table.cross td.cell.pending { color: var(--text-soft); font-weight: 400; }
+table.cross td.cell.voided { color: var(--text-soft); opacity: .5; cursor: default; }
 
 /* --- Asaltos --- */
 
@@ -411,4 +461,12 @@ dialog .dlg-body h3 { margin-top: 0; text-transform: none; font-size: 15px; lett
   font-size: 14px;
   z-index: 50;
   max-width: 90vw;
+}
+
+/* Número de versión, al pie de la pantalla principal. */
+.version {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-soft);
+  margin: 18px 0 4px;
 }

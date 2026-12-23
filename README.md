@@ -152,6 +152,36 @@ tengan la app instalada se traigan la versión nueva.
 
 ---
 
+## Número de versión
+
+Abajo del todo en la pantalla principal pone **Versión N**. Sube de uno en uno
+con cada cambio que se publica, y sirve para saber qué versión tienes delante
+en el móvil: con la caché del navegador no siempre es la última.
+
+Si el número que ves es menor que el último publicado, cierra la aplicación
+del todo y vuelve a abrirla.
+
+Al tocar la versión hay que cambiar **dos sitios a la vez**:
+
+- `APP_VERSION` y `APP_VERSION_DATE`, arriba de `js/app.js`
+- `CACHE_VERSION` en `sw.js`, al mismo número (`'poules-v8'`)
+
+Si no se suben las dos, el móvil sigue sirviendo los ficheros viejos.
+
+## Estilo de la tabla cruzada
+
+La tabla cruzada de cada poule imita las hojas de resultados de Engarde, que
+es lo que se ve en las competiciones oficiales: cada resultado es un cuadro
+redondeado, verde menta cuando es victoria y gris cuando es derrota, con la
+casilla de una tiradora consigo misma en oscuro.
+
+La notación es la suya: `V` es victoria llegando al tope de tocados, `V3` es
+victoria marcando 3 (se acabó el tiempo), y un número suelto son los tocados
+que marcó quien perdió. El V/M va con tres decimales y coma, como allí.
+
+El verde es el mismo en modo claro y oscuro, porque es la seña de identidad de
+la hoja; los grises sí se adaptan al tema del móvil.
+
 ## Avisos sobre los datos
 
 Los datos viven **solo en el dispositivo donde se usa la app**. Consecuencias:

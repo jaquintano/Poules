@@ -8,6 +8,19 @@
   'use strict';
 
   /* ------------------------------------------------------------------ *
+   * Versión
+   * ------------------------------------------------------------------ *
+   * Sube de uno en uno con cada cambio que se publica, y se enseña abajo
+   * del todo en la pantalla principal. Sirve para saber qué versión tienes
+   * delante en el móvil, que con la caché no siempre es la última.
+   *
+   * IMPORTANTE al tocar esto: sube también CACHE_VERSION en sw.js al mismo
+   * número ('poules-v8'), o el móvil seguirá sirviendo los ficheros viejos.
+   */
+  const APP_VERSION = 8;
+  const APP_VERSION_DATE = '2026-12-23';
+
+  /* ------------------------------------------------------------------ *
    * Estado
    * ------------------------------------------------------------------ */
 
@@ -168,6 +181,9 @@
       '</button>' +
       '<button class="wide" style="margin-top:10px" data-act="screen-fencers">Tiradores del club (' +
       fencers.length + ')</button></div>';
+
+    html += '<p class="version">Versión ' + APP_VERSION +
+      ' · ' + esc(formatDate(APP_VERSION_DATE)) + '</p>';
 
     main.innerHTML = html;
     bottom.innerHTML = '<div class="bottom-bar"><button class="primary" data-act="new-comp">Nueva competición</button></div>';
@@ -498,18 +514,27 @@
         if (!bout) { html += '<td></td>'; return; }
         const mine = bout.aId === rowId ? bout.scoreA : bout.scoreB;
         const theirs = bout.aId === rowId ? bout.scoreB : bout.scoreA;
+        /* Notación de las hojas de poule: la victoria es "V" a secas si se
+           llegó al tope de tocados, y "V3" si se ganó marcando menos (por
+           tiempo). La derrota no lleva letra: solo los tocados marcados. */
         let cls = 'cell pending', txt = '·';
         if (bout.status === 'played') {
-          cls = 'cell ' + (mine > theirs ? 'win' : 'loss');
-          txt = (mine > theirs ? 'V' : 'D') + mine;
-        } else if (bout.status === 'void') { cls = 'voided'; txt = '—'; }
+          if (mine > theirs) {
+            cls = 'cell win';
+            txt = mine >= comp.config.pouleTouches ? 'V' : 'V' + mine;
+          } else {
+            cls = 'cell loss';
+            txt = String(mine);
+          }
+        } else if (bout.status === 'void') { cls = 'cell voided'; txt = '—'; }
         html += '<td class="' + cls + '"' +
           (bout.status === 'void' ? '' : ' data-act="poule-bout" data-poule="' + esc(poule.id) +
             '" data-bout="' + esc(bout.id) + '"') + '>' + txt + '</td>';
       });
       html += '</tr>';
     });
-    html += '</tbody></table></div><p class="muted">V5 = victoria por 5 tocados. D3 = derrota marcando 3.</p></div>';
+    html += '</tbody></table></div><p class="muted">Cada fila son los resultados de esa tiradora. ' +
+      'V = victoria. V3 = ganó marcando 3 (se acabó el tiempo). Un número solo = tocados que marcó al perder.</p></div>';
 
     /* Clasificación de esta poule por separado */
     const pouleRows = Poules.standings([poule], poule.fencerIds);
@@ -615,11 +640,10 @@
     return html;
   }
 
-  /* ".833" en vez de "0.833", pero "1.000" se queda entero. */
+  /* Como en las hojas de poule: tres decimales y coma decimal ("0,500"). */
   function ratioText(row) {
     if (!row.M) return '—';
-    const v = row.ratio.toFixed(3);
-    return v.charAt(0) === '0' ? v.slice(1) : v;
+    return row.ratio.toFixed(3).replace('.', ',');
   }
 
   function findBout(poule, id1, id2) {
