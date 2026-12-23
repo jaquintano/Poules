@@ -15,9 +15,9 @@
    * delante en el móvil, que con la caché no siempre es la última.
    *
    * IMPORTANTE al tocar esto: sube también CACHE_VERSION en sw.js al mismo
-   * número ('poules-v8'), o el móvil seguirá sirviendo los ficheros viejos.
+   * número ('poules-v9'), o el móvil seguirá sirviendo los ficheros viejos.
    */
-  const APP_VERSION = 8;
+  const APP_VERSION = 9;
   const APP_VERSION_DATE = '2026-12-23';
 
   /* ------------------------------------------------------------------ *

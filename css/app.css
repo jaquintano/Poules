@@ -73,22 +73,55 @@ header.top {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
-  padding-top: calc(10px + env(safe-area-inset-top));
+  padding: 6px 14px;
+  padding-top: calc(6px + env(safe-area-inset-top));
   background: var(--accent);
   color: #fff;
 }
-header.top h1 { font-size: 17px; margin: 0; flex: 1; font-weight: 600; }
-header.top .sub { font-size: 12px; opacity: .8; font-weight: 400; display: block; }
+header.top h1 {
+  font-size: 16px;
+  line-height: 1.25;
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+header.top .sub {
+  font-size: 11.5px;
+  line-height: 1.25;
+  opacity: .8;
+  font-weight: 400;
+  display: block;
+}
 header.top button {
   background: rgba(255,255,255,.15);
   color: #fff;
   border: 0;
-  min-width: 40px;
-  min-height: 36px;
+  min-width: 38px;
+  min-height: 32px;
   border-radius: 8px;
   font-size: 15px;
-  padding: 0 12px;
+  padding: 0 11px;
+  flex: 0 0 auto;
+}
+
+/* En horizontal sobra ancho y falta alto: las dos líneas pasan a ir seguidas
+   y la barra se queda en lo mínimo, para no robarle sitio a la tabla. */
+@media (orientation: landscape) {
+  header.top {
+    padding: 3px 12px;
+    padding-top: calc(3px + env(safe-area-inset-top));
+    gap: 8px;
+  }
+  header.top h1 {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  header.top .sub { display: inline; font-size: 12px; }
+  header.top .sub:not(:empty)::before { content: ' · '; opacity: .7; }
+  header.top button { min-height: 28px; min-width: 34px; font-size: 14px; padding: 0 9px; }
 }
 
 main {
