@@ -180,7 +180,10 @@ const Poules = (function () {
     rows.forEach((row, i) => {
       const prev = rows[i - 1], next = rows[i + 1];
       row.tied = !!((prev && sameRank(prev, row)) || (next && sameRank(next, row)));
-      row.position = i + 1;
+      /* Como en las hojas oficiales: dos empatadas en los tres criterios
+         comparten puesto y la siguiente se salta el número (1, 2, 2, 4...).
+         La clasificación final hereda estos empates. */
+      row.position = (prev && sameRank(prev, row)) ? prev.position : i + 1;
     });
     return rows;
   }

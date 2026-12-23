@@ -236,17 +236,88 @@ const EngineTests = (function () {
       's8 debería aparecer en la ronda siguiente');
   });
 
+  /* Como en las hojas oficiales: dos empatadas comparten puesto y la
+     siguiente se salta el numero (1, 2, 2, 4...). Verificado en la
+     clasificacion tras poules del ECC Burgos 2026 publicada en Engarde,
+     donde dos tiradoras figuran 2a y la siguiente es 4a. */
+  test('Las empatadas comparten puesto y la siguiente se salta el numero', () => {
+    const ids = ['a', 'b', 'c', 'd'];
+    const poule = Poules.buildPoule(0, ids);
+    const marcar = (x, y, sx, sy) => {
+      const bout = poule.bouts.find(t =>
+        (t.aId === x && t.bId === y) || (t.aId === y && t.bId === x));
+      if (bout.aId === x) { bout.scoreA = sx; bout.scoreB = sy; }
+      else { bout.scoreA = sy; bout.scoreB = sx; }
+      bout.status = 'played';
+    };
+    /* a, b y c se ganan en circulo por 5-3 y las tres ganan 5-0 a d:
+       quedan con identicos V/M, indicador y TD. */
+    marcar('a', 'b', 5, 3);
+    marcar('b', 'c', 5, 3);
+    marcar('c', 'a', 5, 3);
+    marcar('a', 'd', 5, 0);
+    marcar('b', 'd', 5, 0);
+    marcar('c', 'd', 5, 0);
+
+    const filas = Poules.standings([poule], ids);
+    equal(filas.map(f => f.position), [1, 1, 1, 4],
+      'las tres empatadas deberian compartir el 1er puesto y d quedar 4a');
+    equal(filas.slice(0, 3).map(f => f.tied), [true, true, true],
+      'las tres deberian venir marcadas como empatadas');
+    equal(filas[3].tied, false, 'd no esta empatada con nadie');
+  });
+
   /* ------------------------------------------------------------------ *
    * Ranking final
    * ------------------------------------------------------------------ */
 
-  test('Los dos semifinalistas quedan empatados en 3ª posición', () => {
+  test('Solo las dos semifinalistas empatan: los cuartos van 5, 6, 7 y 8', () => {
     const clasificados = fakeIds(8, 's');
     const br = Bracket.build(clasificados);
     [0, 1, 2].forEach(r => br.rounds[r].matches.forEach(m => Bracket.setResult(br, m.id, 15, 10)));
     const orden = Bracket.finalRanking(br, clasificados);
-    equal(orden.map(r => r.position), [1, 2, 3, 3, 5, 5, 5, 5], 'los puestos no son los esperados');
+    equal(orden.map(r => r.position), [1, 2, 3, 3, 5, 6, 7, 8], 'los puestos no son los esperados');
     assert(!orden.some(r => r.position === 4), 'no debería existir un 4º puesto');
+  });
+
+  /* Comprobado contra una competición real de la RFEE publicada en Engarde
+     (ECC Burgos 2026, espada femenina): las cuatro eliminadas en cuartos
+     salieron 5ª, 6ª, 7ª y 8ª, en el mismo orden que tenían tras las poules
+     (puestos 1, 5, 6 y 15), no las cuatro empatadas en el 5º. */
+  test('Dentro de una ronda se ordena por el puesto tras las poules', () => {
+    const clasificados = fakeIds(8, 's');
+    const br = Bracket.build(clasificados);
+    [0, 1, 2].forEach(r => br.rounds[r].matches.forEach(m => Bracket.setResult(br, m.id, 15, 10)));
+
+    /* Le damos la vuelta a la clasificación de poules: ahora s8 es la mejor. */
+    const puestos = new Map();
+    clasificados.forEach((id, i) => puestos.set(id, clasificados.length - i));
+
+    const orden = Bracket.finalRanking(br, clasificados, puestos);
+    const cuartos = orden.filter(r => r.position >= 5).sort((a, b) => a.position - b.position);
+    equal(cuartos.map(r => puestos.get(r.fencerId)), [1, 2, 3, 4],
+      'las eliminadas en cuartos deberían ir por su puesto de poules');
+  });
+
+  test('Dos empatadas en las poules siguen empatadas en la clasificación final', () => {
+    const clasificados = fakeIds(8, 's');
+    const br = Bracket.build(clasificados);
+    [0, 1, 2].forEach(r => br.rounds[r].matches.forEach(m => Bracket.setResult(br, m.id, 15, 10)));
+
+    /* Las dos primeras eliminadas en cuartos vienen empatadas de las poules. */
+    const orden0 = Bracket.finalRanking(br, clasificados);
+    const enCuartos = orden0.filter(r => r.position >= 5).map(r => r.fencerId);
+
+    const puestos = new Map();
+    clasificados.forEach((id, i) => puestos.set(id, i + 1));
+    puestos.set(enCuartos[1], puestos.get(enCuartos[0]));   // empate exacto
+
+    const orden = Bracket.finalRanking(br, clasificados, puestos);
+    const pos = id => orden.find(r => r.fencerId === id).position;
+    equal(pos(enCuartos[0]), 5, 'la primera de cuartos debería ser 5ª');
+    equal(pos(enCuartos[1]), 5, 'la empatada con ella debería ser 5ª también');
+    equal(pos(enCuartos[2]), 7, 'la siguiente debería saltar al 7º');
+    equal(pos(enCuartos[3]), 8, 'y la última, 8ª');
   });
 
   test('Los eliminados tras las poules van detrás, por su clasificación', () => {

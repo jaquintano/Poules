@@ -15,9 +15,9 @@
    * delante en el móvil, que con la caché no siempre es la última.
    *
    * IMPORTANTE al tocar esto: sube también CACHE_VERSION en sw.js al mismo
-   * número ('poules-v9'), o el móvil seguirá sirviendo los ficheros viejos.
+   * número ('poules-v10'), o el móvil seguirá sirviendo los ficheros viejos.
    */
-  const APP_VERSION = 9;
+  const APP_VERSION = 10;
   const APP_VERSION_DATE = '2026-12-23';
 
   /* ------------------------------------------------------------------ *
@@ -115,10 +115,23 @@
     return (c.config && c.config.pointsTable) || Ranking.defaultTable();
   }
 
+  /*
+   * Puesto de cada tirador en la clasificación tras las poules, con los
+   * empates compartiendo número. La clasificación final los hereda: dos que
+   * empataran en las poules y cayeran en la misma ronda quedan empatadas.
+   */
+  function poulePositions(c) {
+    const map = new Map();
+    Poules.standings(c.poules || [], c.participantIds || [])
+      .forEach(r => map.set(r.fencerId, r.position));
+    return map;
+  }
+
   /* El ranking final de una competición, con los puntos ya aplicados. */
   function competitionResults(c) {
     if (!c.bracket || !Bracket.isComplete(c.bracket)) return null;
-    return Ranking.award(Bracket.finalRanking(c.bracket, c.pouleOrder), pointsTableOf(c));
+    const orden = Bracket.finalRanking(c.bracket, c.pouleOrder, poulePositions(c));
+    return Ranking.award(orden, pointsTableOf(c));
   }
 
   /*
@@ -910,7 +923,9 @@
     });
     html += '</tbody></table></div>' +
       '<p class="muted">Los dos semifinalistas perdedores quedan empatados en 3ª posición: no hay ' +
-      'combate por el tercer puesto, así que reciben los mismos puntos.</p></div>';
+      'combate por el tercer puesto, así que reciben los mismos puntos. A partir de ahí, los ' +
+      'eliminados en una misma ronda ocupan puestos seguidos, ordenados por su clasificación ' +
+      'tras las poules. Dos que empataran en las poules siguen empatados aquí.</p></div>';
 
     html += '<div class="card"><h2>Ranking del club</h2>' +
       '<div class="field inline"><input type="checkbox" id="counts-for-ranking"' +

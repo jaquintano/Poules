@@ -242,10 +242,47 @@ const Bracket = (function () {
    *
    * `pouleOrder` es la lista completa de tiradores ordenada tras las poules.
    */
-  function finalRanking(bracket, pouleOrder) {
+  /*
+   * Clasificación final, siguiendo las hojas oficiales (deducido de una
+   * competición real de la RFEE publicada en Engarde):
+   *
+   *  - 1ª la campeona y 2ª la finalista.
+   *  - Las dos semifinalistas COMPARTEN el tercer puesto: no hay combate por
+   *    el tercero, así que no se desempatan.
+   *  - De ahí hacia atrás, las eliminadas en una misma ronda ocupan puestos
+   *    CONSECUTIVOS Y DISTINTOS (5, 6, 7, 8...), ordenadas por su puesto en
+   *    la clasificación tras las poules.
+   *  - Si dos venían empatadas de las poules, siguen empatadas aquí, y la
+   *    siguiente se salta el número.
+   *  - Detrás, las que no pasaron a la directa, por orden de poules.
+   *
+   * `poulePos` es opcional: un Map (o un objeto) de id -> puesto tras las
+   * poules. Si no se pasa, se usa el orden de `pouleOrder`.
+   */
+  function finalRanking(bracket, pouleOrder, poulePos) {
     const result = [];
-    const seedOf = new Map();
-    bracket.seededIds.forEach((id, i) => seedOf.set(id, i + 1));
+
+    const posOf = (function () {
+      const m = new Map();
+      if (poulePos instanceof Map) poulePos.forEach((v, k) => m.set(k, v));
+      else if (poulePos) Object.keys(poulePos).forEach(k => m.set(k, poulePos[k]));
+      (pouleOrder || []).forEach((id, i) => { if (!m.has(id)) m.set(id, i + 1); });
+      return id => (m.has(id) ? m.get(id) : 9999);
+    })();
+
+    /* Reparte puestos consecutivos desde el primero libre, respetando los
+       empates que las tiradoras ya traían de las poules. */
+    function pushGroup(ids) {
+      const base = result.length + 1;
+      let prevPoule = null, prevPos = null;
+      ids.forEach((id, i) => {
+        const pp = posOf(id);
+        const pos = (prevPoule !== null && pp === prevPoule) ? prevPos : base + i;
+        result.push({ fencerId: id, position: pos });
+        prevPoule = pp;
+        prevPos = pos;
+      });
+    }
 
     const totalRounds = bracket.rounds.length;
     const finalMatch = bracket.rounds[totalRounds - 1].matches[0];
@@ -257,8 +294,7 @@ const Bracket = (function () {
       if (runnerUp) result.push({ fencerId: runnerUp, position: 2 });
     }
 
-    // Grupos de perdedores, de la ronda más avanzada hacia atrás.
-    let nextPosition = 3;
+    // Grupos de perdedoras, de la ronda más avanzada hacia atrás.
     for (let r = totalRounds - 2; r >= 0; r--) {
       const losers = [];
       bracket.rounds[r].matches.forEach(m => {
@@ -266,21 +302,22 @@ const Bracket = (function () {
         const loser = m.aId === m.winnerId ? m.bId : m.aId;
         if (loser) losers.push(loser);
       });
-      const groupSize = bracket.rounds[r].matches.length; // huecos teóricos del grupo
-      losers.sort((x, y) => (seedOf.get(x) || 999) - (seedOf.get(y) || 999));
-      losers.forEach(id => result.push({ fencerId: id, position: nextPosition }));
-      nextPosition += groupSize;
+      if (!losers.length) continue;
+
+      losers.sort((x, y) => posOf(x) - posOf(y));
+
+      if (r === totalRounds - 2) {
+        // Semifinales: las dos comparten el tercer puesto.
+        const pos = result.length + 1;
+        losers.forEach(id => result.push({ fencerId: id, position: pos }));
+      } else {
+        pushGroup(losers);
+      }
     }
 
-    // Tiradores que no pasaron a la directa (o cuyo cuadro no ha terminado).
+    // Las que no pasaron a la directa (o si el cuadro no ha terminado).
     const placed = new Set(result.map(r => r.fencerId));
-    let position = result.length + 1;
-    pouleOrder.forEach(id => {
-      if (placed.has(id)) return;
-      result.push({ fencerId: id, position: position });
-      placed.add(id);
-      position++;
-    });
+    pushGroup((pouleOrder || []).filter(id => !placed.has(id)));
 
     return result;
   }

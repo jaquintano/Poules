@@ -8,7 +8,7 @@
  *
  * IMPORTANTE al publicar cambios: sube el número de CACHE_VERSION.
  */
-const CACHE_VERSION = 'poules-v9';
+const CACHE_VERSION = 'poules-v10';
 
 const ASSETS = [
   './',
@@ -45,8 +45,23 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
 
+  /*
+   * "Primero la red" no basta por sí solo: fetch() pasa por la caché propia
+   * del navegador, que puede devolver un fichero viejo sin preguntar al
+   * servidor. Eso hacía que, tras publicar un cambio, el móvil siguiera
+   * enseñando la versión anterior.
+   *
+   * Para los ficheros de la propia aplicación saltamos esa caché con
+   * cache: 'reload', así que siempre se pregunta al servidor. Lo de fuera
+   * (si algún día lo hubiera) se deja como está.
+   */
+  const mismoOrigen = new URL(event.request.url).origin === self.location.origin;
+  const peticion = mismoOrigen
+    ? new Request(event.request, { cache: 'reload' })
+    : event.request;
+
   event.respondWith(
-    fetch(event.request)
+    fetch(peticion)
       .then(response => {
         // Guarda una copia fresca para la próxima vez que no haya red.
         const copy = response.clone();
