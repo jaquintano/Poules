@@ -271,17 +271,29 @@ directas ya metidos.
 
 ## Repartir las poules
 
-Lo ideal son **6 o 7 tiradores por poule**, pero se admiten desde **4**, para
-que un club pequeño pueda hacer dos poules cortas en vez de una larga.
+Lo ideal son **6 o 7 tiradores por poule**. Las de 5 se aceptan sin más, y las
+de **4 son el último recurso**: solo se ofrecen cuando no existe ningún
+reparto en el que todas las poules tengan entre 5 y 7.
 
-A partir de 8 participantes casi siempre hay más de una forma de repartir, y
-entonces la app **pregunta** en vez de decidir sola. Con 8, por ejemplo,
-ofrece *1 poule de 8* o *2 poules de 4 y 4*, indicando cuántos asaltos salen
-en cada caso, que es lo que marca lo que dura la jornada.
+El reparto **recomendado** es siempre uno de 6 o 7 cuando existe. Si no
+existe, el que más se acerque, prefiriendo poules de 5 antes que de 4.
 
-No se ofrecen repartos con alguna poule de menos de 4, ni poules de más de 10
-(se hacen eternas). La opción marcada como *recomendada* es la que más se
-acerca a tener entre 4 y 7 por poule.
+Cuando hay más de una forma válida de repartir, la app **pregunta**, e indica
+cuántos asaltos salen en cada caso, que es lo que marca lo que dura la
+jornada. Si solo hay una, lo dice y sigue.
+
+```
+ 8 tiradores -> 1 de [8] *   2 de [4,4]      (no hay nada entre 5 y 7)
+ 9 tiradores -> 1 de [9]     2 de [5,4] *
+10 tiradores -> 1 de [10]    2 de [5,5] *
+12 tiradores -> 2 de [6,6] *                 (3 de 4 ya no se ofrece)
+16 tiradores -> 2 de [8,8]   3 de [6,5,5] *
+20 tiradores -> 2 de [10,10] 3 de [7,7,6] *  4 de [5,5,5,5]
+24 tiradores -> 3 de [8,8,8] 4 de [6,6,6,6] *
+```
+
+No se ofrecen poules de más de 10: se hacen eternas.
+
 
 ## Bajas de tiradores y borrado de competiciones
 

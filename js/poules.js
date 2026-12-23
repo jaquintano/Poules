@@ -59,17 +59,36 @@ const Poules = (function () {
   const IDEAL = 6.5, MIN_SIZE = 4, MAX_SIZE = 7;
   const MAX_OFRECIDA = 10;   // no ofrecemos poules de más de 10: se hacen eternas
 
+  /*
+   * Lo bueno que es un reparto, por niveles:
+   *   0 = todas las poules de 6 o 7  -> lo ideal
+   *   1 = todas entre 5 y 7          -> aceptable
+   *   2 = cualquier otra cosa        -> último recurso (poules de 4, o largas)
+   */
+  function sizeTier(sizes) {
+    if (sizes.every(s => s >= 6 && s <= MAX_SIZE)) return 0;
+    if (sizes.every(s => s >= 5 && s <= MAX_SIZE)) return 1;
+    return 2;
+  }
+
+  /*
+   * El reparto recomendado: primero el mejor nivel, y dentro del nivel el que
+   * deje las poules más cerca del tamaño ideal. Así siempre se recomienda una
+   * combinación de 6 o 7 cuando existe.
+   */
   function suggestPouleCount(n) {
-    if (n < MIN_SIZE) return 1;
-    let best = null, bestFallback = null;
-    for (let p = 1; p <= Math.max(1, Math.floor(n / 3)); p++) {
+    if (n < 2) return 1;
+    let best = null;
+    for (let p = 1; p <= n; p++) {
       const sizes = pouleSizes(n, p);
-      const deviation = Math.abs(n / p - IDEAL);
-      const allInRange = sizes.every(s => s >= MIN_SIZE && s <= MAX_SIZE);
-      if (allInRange && (!best || deviation < best.deviation)) best = { p, deviation };
-      if (!bestFallback || deviation < bestFallback.deviation) bestFallback = { p, deviation };
+      if (sizes.some(s => s < 2)) continue;   // poules de uno no son poules
+      const tier = sizeTier(sizes);
+      const dev = Math.abs(n / p - IDEAL);
+      if (!best || tier < best.tier || (tier === best.tier && dev < best.dev)) {
+        best = { p: p, tier: tier, dev: dev };
+      }
     }
-    return (best || bestFallback).p;
+    return best ? best.p : 1;
   }
 
   /*
@@ -93,23 +112,33 @@ const Poules = (function () {
 
   /*
    * Las formas razonables de repartir n tiradores en poules, para que la
-   * persona elija. Se descartan los repartos con alguna poule de menos de
-   * MIN_SIZE, y los que harían una poule larguísima. A partir de 8 tiradores
-   * casi siempre hay más de una opción (por ejemplo 1 de 8 o 2 de 4), y es
-   * entonces cuando tiene sentido preguntar.
+   * persona elija.
+   *
+   * Las poules de 4 son el último recurso: solo se ofrecen cuando NO existe
+   * ningún reparto en el que todas las poules tengan entre 5 y 7. Con 12
+   * tiradores, por ejemplo, salen 2 poules de 6 y no se ofrece 3 de 4; con 8
+   * no hay forma de evitarlo, así que sí aparecen 2 de 4.
+   *
+   * Tampoco se ofrecen poules larguísimas (más de MAX_OFRECIDA).
    */
   function layoutOptions(n) {
     if (n < 2) return [];
-    const opciones = [];
     const sugerida = suggestPouleCount(n);
+
+    let hayDeCincoASiete = false;
+    for (let p = 1; p <= n; p++) {
+      if (pouleSizes(n, p).every(s => s >= 5 && s <= MAX_SIZE)) { hayDeCincoASiete = true; break; }
+    }
+    const minimo = hayDeCincoASiete ? 5 : MIN_SIZE;
+
+    const opciones = [];
     for (let p = 1; p <= n; p++) {
       const sizes = pouleSizes(n, p);
-      const valido = sizes.every(s => s >= MIN_SIZE) &&
+      const valido = sizes.every(s => s >= minimo) &&
         Math.max.apply(null, sizes) <= MAX_OFRECIDA;
       if (!valido && p !== sugerida) continue;
       opciones.push({ count: p, sizes: sizes, suggested: p === sugerida });
     }
-    /* Si no hubiera ninguna (muy pocos tiradores), al menos una poule. */
     if (!opciones.length) {
       opciones.push({ count: 1, sizes: pouleSizes(n, 1), suggested: true });
     }
@@ -311,7 +340,7 @@ const Poules = (function () {
   }
 
   return {
-    BOUT_ORDERS, boutOrder, pouleSizes, suggestPouleCount, layoutOptions, distribute, shuffle,
+    BOUT_ORDERS, boutOrder, pouleSizes, sizeTier, suggestPouleCount, layoutOptions, distribute, shuffle,
     build, buildPoule, standings, statsFor, compare, isComplete, progress,
     addFencerToPoule, emptiestPoule, withdraw, reinstate, pouleOf,
     MIN_SIZE, MAX_SIZE

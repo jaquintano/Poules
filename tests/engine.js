@@ -278,17 +278,54 @@ const EngineTests = (function () {
     assert(o.some(x => x.suggested), 'alguna debería venir marcada como recomendada');
   });
 
-  test('No se ofrecen repartos con poules de menos de 4 ni larguísimas', () => {
-    [8, 9, 10, 12, 16, 20, 24, 30].forEach(n => {
+  test('Las poules de 4 son el último recurso', () => {
+    /* Si existe algún reparto con todas las poules entre 5 y 7, no debe
+       ofrecerse ninguno con poules de 4. */
+    for (let n = 2; n <= 60; n++) {
+      let hayDeCincoASiete = false;
+      for (let p = 1; p <= n; p++) {
+        if (Poules.pouleSizes(n, p).every(s => s >= 5 && s <= 7)) { hayDeCincoASiete = true; break; }
+      }
+      if (!hayDeCincoASiete) continue;
       Poules.layoutOptions(n).forEach(o => {
-        const total = o.sizes.reduce((a, b) => a + b, 0);
-        equal(total, n, n + ' tiradores: el reparto no suma el total');
-        o.sizes.forEach(s => {
-          assert(s >= Poules.MIN_SIZE,
-            n + ' tiradores: se ofrece una poule de ' + s + ', por debajo del mínimo');
-          assert(s <= 10,
-            n + ' tiradores: se ofrece una poule de ' + s + ', demasiado larga');
-        });
+        assert(o.sizes.every(s => s >= 5),
+          n + ' tiradores: se ofrece [' + o.sizes.join(',') + '] habiendo opción de 5 a 7');
+      });
+    }
+    /* Con 12 sale 2 de 6, así que 3 de 4 no debe aparecer. */
+    const doce = Poules.layoutOptions(12);
+    assert(!doce.some(o => o.sizes.some(s => s < 5)), 'con 12 no debería ofrecerse ninguna poule de 4');
+    /* Con 8 no hay alternativa, así que sí. */
+    assert(Poules.layoutOptions(8).some(o => o.sizes.join() === '4,4'),
+      'con 8 sí debería ofrecerse 2 poules de 4');
+  });
+
+  test('Se recomienda siempre un reparto de 6 o 7 cuando existe', () => {
+    /* Casos donde el reparto perfecto existe. */
+    [[12, [6, 6]], [13, [7, 6]], [14, [7, 7]], [18, [6, 6, 6]], [21, [7, 7, 7]],
+     [24, [6, 6, 6, 6]], [28, [7, 7, 7, 7]]].forEach(caso => {
+      const rec = Poules.layoutOptions(caso[0]).find(o => o.suggested);
+      equal(rec.sizes, caso[1], caso[0] + ' tiradores: la recomendada no es la de 6 o 7');
+    });
+    /* Siempre que exista un reparto de 6-7, el recomendado debe ser de ese nivel. */
+    for (let n = 6; n <= 60; n++) {
+      let hayIdeal = false;
+      for (let p = 1; p <= n; p++) {
+        if (Poules.pouleSizes(n, p).every(s => s >= 6 && s <= 7)) { hayIdeal = true; break; }
+      }
+      if (!hayIdeal) continue;
+      const rec = Poules.layoutOptions(n).find(o => o.suggested);
+      assert(rec && rec.sizes.every(s => s >= 6 && s <= 7),
+        n + ' tiradores: se recomienda [' + rec.sizes.join(',') + '] habiendo opción de 6 o 7');
+    }
+  });
+
+  test('No se ofrecen poules larguísimas', () => {
+    [8, 9, 10, 12, 16, 20, 24, 30, 40].forEach(n => {
+      Poules.layoutOptions(n).forEach(o => {
+        equal(o.sizes.reduce((a, b) => a + b, 0), n, n + ' tiradores: el reparto no suma el total');
+        o.sizes.forEach(s => assert(s <= 10,
+          n + ' tiradores: se ofrece una poule de ' + s + ', demasiado larga'));
       });
     });
   });

@@ -17,7 +17,7 @@
    * IMPORTANTE al tocar esto: sube también CACHE_VERSION en sw.js al mismo
    * número ('poules-v10'), o el móvil seguirá sirviendo los ficheros viejos.
    */
-  const APP_VERSION = 13;
+  const APP_VERSION = 14;
   const APP_VERSION_DATE = '2026-12-23';
 
   /* ------------------------------------------------------------------ *
@@ -407,10 +407,13 @@
           opciones[0].sizes.join(' y ') + '</strong>. ' + pouleBoutsText(opciones[0].sizes) + '</p>';
       }
 
-      const outOfRange = sizes.some(s => s < Poules.MIN_SIZE || s > Poules.MAX_SIZE);
-      if (outOfRange) {
-        html += '<p class="notice">Lo ideal es entre ' + Poules.MIN_SIZE + ' y ' + Poules.MAX_SIZE +
-          ' tiradores por poule, y con ' + n + ' no sale ningún reparto así. ' +
+      /* Solo avisamos si el reparto elegido es de los de último recurso:
+         poules de 4, o poules largas. Las de 5 no necesitan aviso. */
+      if (Poules.sizeTier(sizes) === 2) {
+        const corta = sizes.some(s => s < 5);
+        html += '<p class="notice">Lo ideal son 6 o 7 tiradores por poule, y con ' + n +
+          ' no sale ningún reparto así. ' +
+          (corta ? 'Las poules de 4 dejan solo 3 asaltos a cada uno. ' : '') +
           'Se puede seguir igualmente.</p>';
       }
     } else {
