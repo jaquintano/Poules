@@ -503,3 +503,30 @@ dialog .dlg-body h3 { margin-top: 0; text-transform: none; font-size: 15px; lett
   color: var(--text-soft);
   margin: 18px 0 4px;
 }
+
+/* --- Colores de los cuartos del cuadro de directas ---
+   Tomados de los tablones oficiales: azul, amarillo, verde y rojo, de
+   arriba abajo. Sirven para seguir de un vistazo por qué parte del cuadro
+   va cada tirador. Desde semifinales los cuartos se juntan y las tarjetas
+   vuelven al color neutro, igual que en la hoja original.
+   Aquí la franja va al borde izquierdo en vez de llenar la tarjeta, para
+   que el nombre siga leyéndose bien también con el móvil en oscuro. */
+:root {
+  --q1: #57accf;
+  --q2: #ffc000;
+  --q3: #09c98c;
+  --q4: #ff4f4f;
+}
+.de-card.q1 { border-left: 5px solid var(--q1); background: rgba(87, 172, 207, .10); }
+.de-card.q2 { border-left: 5px solid var(--q2); background: rgba(255, 192, 0, .10); }
+.de-card.q3 { border-left: 5px solid var(--q3); background: rgba(9, 201, 140, .10); }
+.de-card.q4 { border-left: 5px solid var(--q4); background: rgba(255, 79, 79, .10); }
+.tree-match.q1 { border-left: 4px solid var(--q1); }
+.tree-match.q2 { border-left: 4px solid var(--q2); }
+.tree-match.q3 { border-left: 4px solid var(--q3); }
+.tree-match.q4 { border-left: 4px solid var(--q4); }
+
+/* Leyenda de colores bajo el cuadro. */
+.q-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--text-soft); }
+.q-legend span { display: flex; align-items: center; gap: 5px; }
+.q-legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }

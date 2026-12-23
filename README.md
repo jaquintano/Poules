@@ -227,3 +227,32 @@ En las poules **no se admiten empates**: si al acabar el tiempo el marcador
 está igualado, hay que resolverlo en la pista (por ejemplo con un tocado de
 desempate, como el minuto con prioridad de la competición oficial) y meter en
 la app el resultado ya desempatado.
+
+## Colocación y colores del cuadro de directas
+
+El cuadro imita los tablones oficiales. La cabeza de serie **1 va arriba del
+todo y la 2 abajo del todo**; las demás se reparten de forma que los mejores
+no se crucen hasta el final.
+
+El orden se construye doblando el cuadro: cada hueco se parte en dos y se le
+añade su pareja (la que suma el tamaño del cuadro más uno), **alternando**
+cuál de las dos queda arriba. Esa alternancia es lo que manda la 2 al fondo;
+sin ella se quedaría en mitad del tablón.
+
+```
+ 2  ->  1, 2
+ 4  ->  1, 4, 3, 2
+ 8  ->  1, 8, 5, 4, 3, 6, 7, 2
+16  ->  1, 16, 9, 8, 5, 12, 13, 4, 3, 14, 11, 6, 7, 10, 15, 2
+```
+
+Los emparejamientos son los de siempre (la 1 contra la última, etc.); lo que
+cambia es a qué altura se dibuja cada combate.
+
+El cuadro se divide en cuatro cuartos, con un color cada uno de arriba abajo:
+**azul, amarillo, verde y rojo**. Sirve para seguir de un vistazo por dónde va
+cada tirador. Desde semifinales los cuartos se juntan y las tarjetas vuelven al
+color neutro. En cuadros de menos de 8 no se colorea nada.
+
+Las secuencias de 16 y de 64 están copiadas en `tests/engine.js` tal como las
+publica la federación, así que si alguien toca la siembra las pruebas avisan.

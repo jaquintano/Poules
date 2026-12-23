@@ -21,20 +21,48 @@ const Bracket = (function () {
   }
 
   /*
-   * Orden de siembra estándar (el mismo de los cuadros de tenis).
-   * Devuelve, para cada hueco del cuadro, qué número de cabeza de serie va.
-   * Ejemplo para 8: [1,8,4,5,2,7,3,6] → cruces 1-8, 4-5, 2-7, 3-6.
-   * Así el 1 y el 2 solo pueden encontrarse en la final.
+   * Colocación de los cabezas de serie en el cuadro, como en los tablones
+   * oficiales (deducido de los tablones de 16 y de 64 del ECC Burgos 2026
+   * publicados en Engarde, y comprobado contra los dos).
+   *
+   * La 1 va arriba del todo y la 2 abajo del todo. Se construye doblando el
+   * cuadro: cada hueco se parte en dos y se le añade su pareja (la que suma
+   * el tamaño del cuadro más uno), pero ALTERNANDO cuál de las dos va arriba.
+   * Esa alternancia es lo que manda a la 2 hasta el fondo; sin ella se queda
+   * en mitad del cuadro.
+   *
+   *   2  -> 1, 2
+   *   4  -> 1, 4, 3, 2
+   *   8  -> 1, 8, 5, 4, 3, 6, 7, 2
+   *   16 -> 1, 16, 9, 8, 5, 12, 13, 4, 3, 14, 11, 6, 7, 10, 15, 2
+   *
+   * Los emparejamientos no cambian (la 1 contra la última, etc.): lo único
+   * que cambia es en qué altura del tablón se dibuja cada uno.
    */
   function seedSlots(size) {
     let slots = [1, 2];
     while (slots.length < size) {
-      const n = slots.length * 2;
+      const total = slots.length * 2 + 1;
       const next = [];
-      slots.forEach(s => { next.push(s); next.push(n + 1 - s); });
+      slots.forEach((s, i) => {
+        if (i % 2 === 0) { next.push(s); next.push(total - s); }
+        else { next.push(total - s); next.push(s); }
+      });
       slots = next;
     }
     return slots;
+  }
+
+  /*
+   * A qué cuarto del cuadro pertenece un combate, para pintarlo del color
+   * que usan los tablones oficiales: azul, amarillo, verde y rojo de arriba
+   * abajo. Desde semifinales los cuartos se juntan y va en morado.
+   * Devuelve 1..4, o 0 cuando ya no hay cuartos que distinguir.
+   */
+  function quarterOf(bracket, roundIndex, matchIndex) {
+    const enLaRonda = bracket.rounds[roundIndex].matches.length;
+    if (bracket.size < 8 || enLaRonda < 4) return 0;
+    return Math.floor(matchIndex / (enLaRonda / 4)) + 1;
   }
 
   function roundName(matchesInRound, totalRounds, roundIndex) {
@@ -323,7 +351,7 @@ const Bracket = (function () {
   }
 
   return {
-    sizeFor, seedSlots, build, recalculate, setResult, setWalkover,
+    sizeFor, seedSlots, quarterOf, build, recalculate, setResult, setWalkover,
     applyWithdrawal, findMatch, isResolved,
     champion, isComplete, progress, finalRanking, roundName
   };

@@ -17,7 +17,7 @@
    * IMPORTANTE al tocar esto: sube también CACHE_VERSION en sw.js al mismo
    * número ('poules-v10'), o el móvil seguirá sirviendo los ficheros viejos.
    */
-  const APP_VERSION = 10;
+  const APP_VERSION = 11;
   const APP_VERSION_DATE = '2026-12-23';
 
   /* ------------------------------------------------------------------ *
@@ -785,8 +785,17 @@
     }
 
     html += '<div class="de-cards">';
-    round.matches.forEach(m => { html += deCard(m, shown); });
+    round.matches.forEach((m, i) => { html += deCard(m, shown, Bracket.quarterOf(br, shown, i)); });
     html += '</div>';
+
+    if (Bracket.quarterOf(br, 0, 0)) {
+      html += '<div class="q-legend">' +
+        '<span><i style="background:var(--q1)"></i>1er cuarto</span>' +
+        '<span><i style="background:var(--q2)"></i>2º cuarto</span>' +
+        '<span><i style="background:var(--q3)"></i>3er cuarto</span>' +
+        '<span><i style="background:var(--q4)"></i>4º cuarto</span>' +
+        '</div>';
+    }
 
     const champ = Bracket.champion(br);
     if (champ) {
@@ -802,9 +811,11 @@
   }
 
   /* Un combate de la ronda en curso, en grande y fácil de tocar. */
-  function deCard(m, roundIndex) {
+  function deCard(m, roundIndex, quarter) {
     const playable = m.aId && m.bId;
     let cls = 'de-card';
+    /* Color del cuarto del cuadro, como en los tablones oficiales. */
+    if (quarter) cls += ' q' + quarter;
     if (m.status === 'played') cls += ' played';
     else if (playable) cls += ' playable';
     else cls += ' waiting';
@@ -876,7 +887,9 @@
         esc(round.name) + '</div>';
       round.matches.forEach((m, i) => {
         const playable = m.aId && m.bId;
+        const q = Bracket.quarterOf(br, r, i);
         boxes += '<div class="tree-match' +
+          (q ? ' q' + q : '') +
           (r === focusRound ? ' focus' : '') +
           (playable && m.status !== 'played' ? ' playable' : '') + '"' +
           ' style="left:' + left(r) + 'px;top:' + (center(r, i) - H / 2 + TOP) +

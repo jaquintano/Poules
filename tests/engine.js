@@ -166,7 +166,18 @@ const EngineTests = (function () {
   });
 
   test('La siembra evita que los mejores se crucen pronto', () => {
-    equal(Bracket.seedSlots(8), [1, 8, 4, 5, 2, 7, 3, 6], 'la siembra de 8 no es la estándar');
+    /* Las dos secuencias de abajo están copiadas de los tablones publicados
+       del ECC Burgos 2026, para que la colocación no se desvíe de la oficial. */
+    equal(Bracket.seedSlots(16),
+      [1, 16, 9, 8, 5, 12, 13, 4, 3, 14, 11, 6, 7, 10, 15, 2],
+      'la siembra de 16 no coincide con el tablón oficial');
+    equal(Bracket.seedSlots(64),
+      [1, 64, 33, 32, 17, 48, 49, 16, 9, 56, 41, 24, 25, 40, 57, 8,
+       5, 60, 37, 28, 21, 44, 53, 12, 13, 52, 45, 20, 29, 36, 61, 4,
+       3, 62, 35, 30, 19, 46, 51, 14, 11, 54, 43, 22, 27, 38, 59, 6,
+       7, 58, 39, 26, 23, 42, 55, 10, 15, 50, 47, 18, 31, 34, 63, 2],
+      'la siembra de 64 no coincide con el tablón oficial');
+    equal(Bracket.seedSlots(8), [1, 8, 5, 4, 3, 6, 7, 2], 'la siembra de 8 no es la oficial');
     [8, 16, 32, 64].forEach(size => {
       const slots = Bracket.seedSlots(size);
       equal(new Set(slots).size, size, 'cuadro de ' + size + ': siembra con huecos repetidos');
@@ -179,6 +190,37 @@ const EngineTests = (function () {
           'cuadro de ' + size + ': el 1 y el ' + rival + ' se cruzarían antes de semifinales');
       });
     });
+  });
+
+  test('El 1 va arriba del todo y el 2 abajo del todo', () => {
+    [4, 8, 16, 32, 64].forEach(size => {
+      const slots = Bracket.seedSlots(size);
+      equal(slots[0], 1, 'cuadro de ' + size + ': el 1 no está arriba del todo');
+      equal(slots[size - 1], 2, 'cuadro de ' + size + ': el 2 no está abajo del todo');
+      /* Cada pareja de la primera ronda suma el tamaño del cuadro más uno. */
+      for (let i = 0; i < size; i += 2) {
+        equal(slots[i] + slots[i + 1], size + 1,
+          'cuadro de ' + size + ': la pareja de la fila ' + i + ' no es la que toca');
+      }
+    });
+  });
+
+  test('Los cuartos del cuadro se colorean como en los tablones oficiales', () => {
+    const br = Bracket.build(fakeIds(16, 'c'));
+    /* Primera ronda: 8 combates, dos por cada cuarto. */
+    equal(br.rounds[0].matches.map((m, i) => Bracket.quarterOf(br, 0, i)),
+      [1, 1, 2, 2, 3, 3, 4, 4], 'los cuartos de la primera ronda no son los esperados');
+    /* Cuartos de final: un combate por cuarto. */
+    equal(br.rounds[1].matches.map((m, i) => Bracket.quarterOf(br, 1, i)),
+      [1, 2, 3, 4], 'los cuartos de final no están uno por color');
+    /* De semifinales en adelante los cuartos se juntan: sin color. */
+    equal(br.rounds[2].matches.map((m, i) => Bracket.quarterOf(br, 2, i)), [0, 0],
+      'las semifinales no deberían llevar color de cuarto');
+    equal(Bracket.quarterOf(br, 3, 0), 0, 'la final no debería llevar color de cuarto');
+    /* Un cuadro pequeño no se colorea. */
+    const chico = Bracket.build(fakeIds(4, 'd'));
+    equal(chico.rounds[0].matches.map((m, i) => Bracket.quarterOf(chico, 0, i)), [0, 0],
+      'un cuadro de 4 no debería llevar colores');
   });
 
   test('Los exentos son solo de la primera ronda', () => {
@@ -295,8 +337,14 @@ const EngineTests = (function () {
 
     const orden = Bracket.finalRanking(br, clasificados, puestos);
     const cuartos = orden.filter(r => r.position >= 5).sort((a, b) => a.position - b.position);
-    equal(cuartos.map(r => puestos.get(r.fencerId)), [1, 2, 3, 4],
+
+    /* No importa QUIÉN cae en cuartos (eso depende de la siembra), sino que
+       entre ellas se ordenen de mejor a peor puesto de poules. */
+    const comoQuedan = cuartos.map(r => puestos.get(r.fencerId));
+    equal(comoQuedan, comoQuedan.slice().sort((a, b) => a - b),
       'las eliminadas en cuartos deberían ir por su puesto de poules');
+    equal(cuartos.map(r => r.position), [5, 6, 7, 8],
+      'las eliminadas en cuartos deberían ocupar los puestos 5 a 8');
   });
 
   test('Dos empatadas en las poules siguen empatadas en la clasificación final', () => {
