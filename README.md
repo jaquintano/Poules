@@ -308,3 +308,19 @@ En **Tiradores del club**, cada tirador se puede quitar de la lista:
 
 Una competición se borra desde su propia pantalla, en el menú **⋮** de la
 esquina. Pide confirmación y avisa de lo que se pierde.
+
+## Quién pasa a la directa
+
+Por defecto pasan todos. Si se quiere cortar, se elige *Eliminar un
+porcentaje* y se indica cuánto; la pantalla dice al momento cuántos pasarían
+y de qué tamaño saldría el cuadro.
+
+Esta opción está en **dos sitios**: al crear la competición y, una vez
+creada, en la pestaña **Clasificación**, mientras no se haya generado el
+cuadro. Antes solo estaba al crearla, así que si no se marcaba entonces ya no
+había forma de activarla.
+
+Como los empates comparten puesto (1, 2, 2, 4...), el corte puede caer dentro
+de un empate y quedar más gente en puesto de pasar que plazas hay. Cuando
+pasa, la pantalla lo avisa con los dos números y recuerda deshacer el empate
+antes de cerrar las poules.

@@ -17,7 +17,7 @@
    * IMPORTANTE al tocar esto: sube también CACHE_VERSION en sw.js al mismo
    * número ('poules-v10'), o el móvil seguirá sirviendo los ficheros viejos.
    */
-  const APP_VERSION = 15;
+  const APP_VERSION = 16;
   const APP_VERSION_DATE = '2026-12-23';
 
   /* ------------------------------------------------------------------ *
@@ -440,18 +440,25 @@
       '<option value="15"' + (draft.deTouches === 15 ? ' selected' : '') + '>15 tocados (3 periodos de ' + draft.pouleMinutes + ' min)</option>' +
       '<option value="10"' + (draft.deTouches === 10 ? ' selected' : '') + '>10 tocados (2 periodos de ' + draft.pouleMinutes + ' min)</option>' +
       '</select></div>' +
-      '<div class="field inline"><input type="checkbox" id="d-el" data-bind="eliminate"' + (draft.eliminate ? ' checked' : '') + '>' +
-      '<label for="d-el">Eliminar tiradores tras las poules</label></div>';
+      '<p class="ask">¿Quién pasa a la directa?</p><div class="options">' +
+      '<button class="option' + (draft.eliminate ? '' : ' on') + '" data-act="set-eliminate-draft" data-on="0">' +
+      '<span class="o-mark">' + (draft.eliminate ? '○' : '●') + '</span><span class="o-text">' +
+      '<strong>Pasan todos</strong>' +
+      (n >= 2 ? '<span class="o-sub">Cuadro de ' + Bracket.sizeFor(n) + ' con los ' + n + '</span>' : '') +
+      '</span></button>' +
+      '<button class="option' + (draft.eliminate ? ' on' : '') + '" data-act="set-eliminate-draft" data-on="1">' +
+      '<span class="o-mark">' + (draft.eliminate ? '●' : '○') + '</span><span class="o-text">' +
+      '<strong>Eliminar un porcentaje tras las poules</strong>' +
+      '<span class="o-sub">Se quedan fuera los últimos de la clasificación</span>' +
+      '</span></button></div>';
     if (draft.eliminate) {
       const q = qualifiedCount(n, true, draft.eliminatePercent);
       html += '<div class="field"><label for="d-ep">Porcentaje que se elimina</label>' +
         '<input id="d-ep" type="number" min="0" max="80" step="5" data-bind="eliminatePercent" value="' + draft.eliminatePercent + '"></div>';
       if (n >= 2) {
-        html += '<p class="notice info">Pasarían a la directa ' + q + ' de ' + n + ' tiradores, en un cuadro de ' +
-          Bracket.sizeFor(q) + '.</p>';
+        html += '<p class="notice info">Pasarían a la directa <strong>' + q + '</strong> de ' + n +
+          ' tiradores, en un cuadro de ' + Bracket.sizeFor(q) + '.</p>';
       }
-    } else if (n >= 2) {
-      html += '<p class="notice info">Pasan todos los tiradores a la directa, en un cuadro de ' + Bracket.sizeFor(n) + '.</p>';
     }
     html += '</div>';
 
@@ -810,6 +817,46 @@
             ' tiradores. La columna «Estado» es una previsión hasta que cierres las poules.'
           : ' No hay eliminación configurada: pasan todos a la directa.')) +
       '</p></div>';
+
+    /*
+     * Mientras no se haya generado el cuadro, se puede decidir aquí quién
+     * pasa. Antes esto solo estaba al crear la competición, así que si no se
+     * marcaba entonces ya no había forma de activarlo.
+     */
+    if (!comp.bracket) {
+      const elim = !!comp.config.eliminate;
+      const pct = comp.config.eliminatePercent || 0;
+      html += '<div class="card"><h2>Quién pasa a la directa</h2>' +
+        '<div class="options">' +
+        '<button class="option' + (elim ? '' : ' on') + '" data-act="set-eliminate" data-on="0">' +
+        '<span class="o-mark">' + (elim ? '○' : '●') + '</span><span class="o-text">' +
+        '<strong>Pasan todos</strong>' +
+        '<span class="o-sub">Cuadro de ' + Bracket.sizeFor(rows.length) + ' con los ' + rows.length + '</span>' +
+        '</span></button>' +
+        '<button class="option' + (elim ? ' on' : '') + '" data-act="set-eliminate" data-on="1">' +
+        '<span class="o-mark">' + (elim ? '●' : '○') + '</span><span class="o-text">' +
+        '<strong>Eliminar un porcentaje</strong>' +
+        '<span class="o-sub">Se quedan fuera los últimos de la clasificación</span>' +
+        '</span></button></div>';
+      if (elim) {
+        const pasan = qualifiedCount(rows.length, true, pct);
+        /* Con empates puede haber más gente en puesto de pasar que plazas:
+           los puestos se comparten (1, 2, 2, 4...) y el corte cae dentro. */
+        const enPuestoDePasar = rows.filter(isQualified).length;
+        html += '<div class="field"><label for="c-ep">Porcentaje que se elimina</label>' +
+          '<input id="c-ep" type="number" min="0" max="80" step="5" value="' + pct + '"' +
+          ' data-act="comp-eliminate-percent"></div>' +
+          '<p class="notice info">Pasarían <strong>' + pasan + '</strong> de ' + rows.length +
+          ' tiradores, en un cuadro de ' + Bracket.sizeFor(pasan) + '.</p>';
+        if (enPuestoDePasar > pasan) {
+          html += '<p class="notice">Hay un empate justo en el corte: <strong>' + enPuestoDePasar +
+            '</strong> tiradores están en puesto de pasar para ' + pasan + ' plazas. ' +
+            'Deshaz el empate (sorteo o asalto de desempate) antes de cerrar las poules, ' +
+            'o al cerrarlas se cortará por el orden que se vea en la tabla.</p>';
+        }
+      }
+      html += '</div>';
+    }
 
     if (comp.bracket) {
       html += '<div class="card"><h2>Clasificados para la directa</h2><ol>';
@@ -1741,6 +1788,11 @@
         render();
         break;
       }
+      case 'set-eliminate-draft':
+        draft.eliminate = node.getAttribute('data-on') === '1';
+        if (draft.eliminate && !draft.eliminatePercent) draft.eliminatePercent = 30;
+        render();
+        break;
       case 'set-poule-count':
         draft.pouleCount = parseInt(node.getAttribute('data-n'), 10);
         render();
@@ -1775,6 +1827,13 @@
       case 'late-add-do': lateAdd(); break;
       case 'withdraw': withdrawFencer(node.getAttribute('data-id')); break;
       case 'reinstate': reinstateFencer(node.getAttribute('data-id')); break;
+      case 'set-eliminate': {
+        const on = node.getAttribute('data-on') === '1';
+        comp.config.eliminate = on;
+        if (on && !comp.config.eliminatePercent) comp.config.eliminatePercent = 30;
+        saveComp().then(render);
+        break;
+      }
       case 'toggle-keep':
         comp.config.keepResultsOnWithdraw = comp.config.keepResultsOnWithdraw === false;
         saveComp().then(render);
@@ -1809,6 +1868,14 @@
     const sel = ev.target.closest('[data-act="move-fencer"]');
     if (sel) {
       moveFencer(sel.getAttribute('data-id'), parseInt(sel.value, 10));
+      return;
+    }
+    if (ev.target.getAttribute && ev.target.getAttribute('data-act') === 'comp-eliminate-percent' && comp) {
+      let v = parseInt(ev.target.value, 10);
+      if (isNaN(v) || v < 0) v = 0;
+      if (v > 80) v = 80;
+      comp.config.eliminatePercent = v;
+      saveComp().then(render);
       return;
     }
     const bind = ev.target.getAttribute && ev.target.getAttribute('data-bind');
