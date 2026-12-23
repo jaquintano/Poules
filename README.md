@@ -327,16 +327,25 @@ antes de cerrar las poules.
 
 ## Botón «atrás» de Android
 
-Sin hacer nada, el primer toque de atrás cierra la aplicación de golpe, y en
-mitad de una competición eso asusta. La app deja siempre una entrada de
-historial de sobra, de forma que cada toque lo recoge ella y decide qué
-cerrar, en este orden:
+El atrás **nunca cierra la aplicación**: en mitad de una competición, salir
+sin querer es lo peor que puede pasar. Para cerrarla se usa el botón de
+inicio de Android, como con cualquier otra app.
+
+Cada toque de atrás lo recoge la aplicación y cierra, por este orden:
 
 1. El menú de la esquina, si está abierto.
 2. El marcador, si está abierto.
 3. Si no estás en el inicio, vuelve al inicio.
-4. Ya en el inicio, el primer toque solo avisa («Pulsa otra vez para salir»).
-   Hace falta un segundo toque **antes de 2 segundos** para salir de verdad.
+4. Ya en el inicio no hace nada; solo recuerda cómo cerrar.
 
-Pasados esos 2 segundos la cuenta se reinicia, así que un toque suelto nunca
-cierra la aplicación.
+### Por qué hace falta la «trampa»
+
+Para que el atrás llegue a la aplicación hay que dejarle siempre una entrada
+de historial de sobra: el toque la consume y nosotros la reponemos.
+
+Hay una particularidad de Chrome que conviene no olvidar: las entradas
+creadas **sin que el usuario haya tocado nada** se consideran «saltables» y
+el atrás pasa por encima de ellas. Por eso la trampa que se pone al arrancar
+no basta por sí sola, y se repone en cuanto hay un toque de verdad
+(`pointerdown`, `touchstart` o una tecla). Sin eso, el atrás se escapaba
+justo después de abrir la app y solo funcionaba si antes habías pulsado algo.

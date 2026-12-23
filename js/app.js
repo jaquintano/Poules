@@ -17,7 +17,7 @@
    * IMPORTANTE al tocar esto: sube también CACHE_VERSION en sw.js al mismo
    * número ('poules-v10'), o el móvil seguirá sirviendo los ficheros viejos.
    */
-  const APP_VERSION = 17;
+  const APP_VERSION = 18;
   const APP_VERSION_DATE = '2026-12-23';
 
   /* ------------------------------------------------------------------ *
@@ -1911,39 +1911,46 @@
   /* ------------------------------------------------------------------ *
    * Botón "atrás" de Android
    *
-   * Sin esto, el primer toque cierra la aplicación de golpe, y en mitad de
-   * una competición eso asusta. Dejamos siempre una entrada de historial de
-   * sobra ("la trampa"): cada toque de atrás la consume y nosotros decidimos
-   * qué cerrar. Ya en la pantalla de inicio hacen falta dos toques seguidos
-   * para salir de verdad.
+   * El atrás NUNCA cierra la aplicación: en mitad de una competición, salir
+   * sin querer es lo peor que puede pasar. Para cerrarla se usa el botón de
+   * inicio de Android, como con cualquier otra app.
+   *
+   * Dejamos siempre una entrada de historial de sobra ("la trampa"): cada
+   * toque de atrás la consume, nosotros la reponemos y decidimos qué cerrar.
+   *
+   * OJO con una particularidad de Chrome: las entradas creadas sin que el
+   * usuario haya tocado nada las considera "saltables" y el atrás pasa por
+   * encima de ellas. Por eso la trampa puesta al arrancar no vale por sí
+   * sola, y hay que reponerla en cuanto hay un toque de verdad.
    * ------------------------------------------------------------------ */
-
-  const MS_PARA_SALIR = 2000;
-  let ultimoAtras = 0;
 
   function ponerTrampa() {
     history.pushState({ poules: true }, '');
   }
 
-  window.addEventListener('popstate', function () {
-    // 1. Lo primero que se cierra es lo que está por encima de todo.
-    if (!$('#menu').hidden) { ponerTrampa(); closeMenu(); return; }
-    if (dlg && dlg.open) { ponerTrampa(); closeScore(); return; }
-
-    // 2. Si no estamos en el inicio, atrás vuelve dentro de la aplicación.
-    if (state.screen !== 'home') { ponerTrampa(); goBack(); return; }
-
-    // 3. En el inicio: dos toques seguidos para salir.
-    const ahora = Date.now();
-    if (ahora - ultimoAtras < MS_PARA_SALIR) {
-      /* Segundo toque: ya hemos consumido una entrada, retrocedemos otra
-         y la aplicación se cierra. */
-      setTimeout(() => history.back(), 0);
-      return;
-    }
-    ultimoAtras = ahora;
+  let trampaFirme = false;
+  function asegurarTrampa() {
+    if (trampaFirme) return;
+    trampaFirme = true;
     ponerTrampa();
-    toast('Pulsa otra vez para salir');
+  }
+  ['pointerdown', 'touchstart', 'keydown'].forEach(evento => {
+    window.addEventListener(evento, asegurarTrampa, { once: true, capture: true });
+  });
+
+  window.addEventListener('popstate', function () {
+    ponerTrampa();
+    trampaFirme = true;
+
+    // Primero se cierra lo que esté por encima de todo.
+    if (!$('#menu').hidden) { closeMenu(); return; }
+    if (dlg && dlg.open) { closeScore(); return; }
+
+    // Si no estamos en el inicio, atrás vuelve dentro de la aplicación.
+    if (state.screen !== 'home') { goBack(); return; }
+
+    // Ya en el inicio no hay a dónde volver, y no cerramos: solo lo decimos.
+    toast('Para cerrar, usa el botón de inicio de Android');
   });
 
   ponerTrampa();
