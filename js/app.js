@@ -17,7 +17,7 @@
    * IMPORTANTE al tocar esto: sube también CACHE_VERSION en sw.js al mismo
    * número ('poules-v10'), o el móvil seguirá sirviendo los ficheros viejos.
    */
-  const APP_VERSION = 18;
+  const APP_VERSION = 19;
   const APP_VERSION_DATE = '2026-12-23';
 
   /* ------------------------------------------------------------------ *
@@ -1915,45 +1915,63 @@
    * sin querer es lo peor que puede pasar. Para cerrarla se usa el botón de
    * inicio de Android, como con cualquier otra app.
    *
-   * Dejamos siempre una entrada de historial de sobra ("la trampa"): cada
-   * toque de atrás la consume, nosotros la reponemos y decidimos qué cerrar.
+   * Se hace por dos caminos a la vez, porque el primero no está en todos los
+   * navegadores y el segundo no siempre basta:
    *
-   * OJO con una particularidad de Chrome: las entradas creadas sin que el
-   * usuario haya tocado nada las considera "saltables" y el atrás pasa por
-   * encima de ellas. Por eso la trampa puesta al arrancar no vale por sí
-   * sola, y hay que reponerla en cuanto hay un toque de verdad.
+   *  1. Navigation API (Chrome moderno, que es el de Android): permite
+   *     CANCELAR el atrás de verdad. Es el camino bueno.
+   *
+   *  2. Si no la hay, el truco clásico: dejar entradas de historial de sobra
+   *     que el atrás va consumiendo. Es frágil, porque Chrome considera
+   *     "saltables" las entradas creadas sin que el usuario haya tocado
+   *     nada, y pasa por encima de ellas; por eso se reponen en cada toque,
+   *     que es cuando sí cuentan.
    * ------------------------------------------------------------------ */
+
+  /* Qué hacer cuando el usuario pulsa atrás: cerrar lo de más arriba. */
+  function atenderAtras() {
+    if (!$('#menu').hidden) { closeMenu(); return; }
+    if (dlg && dlg.open) { closeScore(); return; }
+    if (state.screen !== 'home') { goBack(); return; }
+    toast('Para cerrar, usa el botón de inicio de Android');
+  }
+
+  const SOBRAS = 3;
+  let sobras = 0;
 
   function ponerTrampa() {
     history.pushState({ poules: true }, '');
+    sobras++;
   }
 
-  let trampaFirme = false;
-  function asegurarTrampa() {
-    if (trampaFirme) return;
-    trampaFirme = true;
-    ponerTrampa();
+  /* En cada toque reponemos las entradas de sobra: creadas durante un gesto
+     real, el navegador sí las respeta. */
+  function rellenarTrampas() {
+    while (sobras < SOBRAS) ponerTrampa();
   }
   ['pointerdown', 'touchstart', 'keydown'].forEach(evento => {
-    window.addEventListener(evento, asegurarTrampa, { once: true, capture: true });
+    window.addEventListener(evento, rellenarTrampas, true);
   });
 
+  let cancelaDeVerdad = false;
+  if (window.navigation && typeof window.navigation.addEventListener === 'function') {
+    window.navigation.addEventListener('navigate', function (ev) {
+      if (ev.navigationType !== 'traverse') return;   // solo atrás y adelante
+      if (!ev.cancelable) return;                     // no se puede: que siga
+      ev.preventDefault();
+      cancelaDeVerdad = true;
+      atenderAtras();
+    });
+  }
+
+  /* Red de seguridad: si el atrás no se pudo cancelar, llega hasta aquí. */
   window.addEventListener('popstate', function () {
-    ponerTrampa();
-    trampaFirme = true;
-
-    // Primero se cierra lo que esté por encima de todo.
-    if (!$('#menu').hidden) { closeMenu(); return; }
-    if (dlg && dlg.open) { closeScore(); return; }
-
-    // Si no estamos en el inicio, atrás vuelve dentro de la aplicación.
-    if (state.screen !== 'home') { goBack(); return; }
-
-    // Ya en el inicio no hay a dónde volver, y no cerramos: solo lo decimos.
-    toast('Para cerrar, usa el botón de inicio de Android');
+    if (sobras > 0) sobras--;
+    if (!cancelaDeVerdad) ponerTrampa();
+    atenderAtras();
   });
 
-  ponerTrampa();
+  rellenarTrampas();
 
   Promise.all([DB.all('fencers'), DB.all('competitions')]).then(function (res) {
     fencers = res[0] || [];

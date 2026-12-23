@@ -331,21 +331,28 @@ El atrás **nunca cierra la aplicación**: en mitad de una competición, salir
 sin querer es lo peor que puede pasar. Para cerrarla se usa el botón de
 inicio de Android, como con cualquier otra app.
 
-Cada toque de atrás lo recoge la aplicación y cierra, por este orden:
+Cada toque de atrás cierra, por este orden:
 
 1. El menú de la esquina, si está abierto.
 2. El marcador, si está abierto.
 3. Si no estás en el inicio, vuelve al inicio.
 4. Ya en el inicio no hace nada; solo recuerda cómo cerrar.
 
-### Por qué hace falta la «trampa»
+### Cómo está hecho, y por qué así
 
-Para que el atrás llegue a la aplicación hay que dejarle siempre una entrada
-de historial de sobra: el toque la consume y nosotros la reponemos.
+Se hace por dos caminos a la vez:
 
-Hay una particularidad de Chrome que conviene no olvidar: las entradas
-creadas **sin que el usuario haya tocado nada** se consideran «saltables» y
-el atrás pasa por encima de ellas. Por eso la trampa que se pone al arrancar
-no basta por sí sola, y se repone en cuanto hay un toque de verdad
-(`pointerdown`, `touchstart` o una tecla). Sin eso, el atrás se escapaba
-justo después de abrir la app y solo funcionaba si antes habías pulsado algo.
+1. **Navigation API** (`navigation.addEventListener('navigate', ...)`), que
+   es el camino bueno: permite **cancelar** el atrás de verdad, con
+   `preventDefault()` sobre los eventos de tipo `traverse`. Está en Chrome
+   desde la versión 102, así que cubre Android.
+
+2. Si no estuviera, queda el truco clásico de dejar entradas de historial de
+   sobra que el atrás va consumiendo.
+
+El truco clásico por sí solo **no basta**, y conviene saber por qué: Chrome
+considera «saltables» las entradas de historial creadas sin que el usuario
+haya tocado nada, y el atrás pasa por encima de ellas. Por eso una trampa
+puesta al arrancar no sirve, y el atrás se escapaba justo después de abrir la
+aplicación. Cancelar la navegación evita ese problema de raíz, porque no hay
+carrera: la navegación simplemente no ocurre.
