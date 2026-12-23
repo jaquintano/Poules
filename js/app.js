@@ -17,7 +17,7 @@
    * IMPORTANTE al tocar esto: sube también CACHE_VERSION en sw.js al mismo
    * número ('poules-v10'), o el móvil seguirá sirviendo los ficheros viejos.
    */
-  const APP_VERSION = 11;
+  const APP_VERSION = 12;
   const APP_VERSION_DATE = '2026-12-23';
 
   /* ------------------------------------------------------------------ *
@@ -1698,6 +1698,22 @@
   Promise.all([DB.all('fencers'), DB.all('competitions')]).then(function (res) {
     fencers = res[0] || [];
     competitions = res[1] || [];
+
+    /*
+     * El cuadro de directas se guarda ya montado, así que una competición
+     * creada antes de corregir la siembra se quedaría con la colocación
+     * vieja (la 2 en mitad del tablón en vez de abajo del todo). Al arrancar
+     * recolocamos los cuadros que todavía no han empezado. Los que ya tienen
+     * combates jugados no se tocan.
+     */
+    const recolocadas = competitions.filter(c => c.bracket && Bracket.reseed(c.bracket));
+    if (recolocadas.length) {
+      Promise.all(recolocadas.map(c => {
+        c.updatedAt = Date.now();
+        return DB.put('competitions', c);
+      })).catch(function () { /* si no se puede guardar, se recoloca otra vez al arrancar */ });
+    }
+
     render();
   }).catch(function (err) {
     main.innerHTML = '<div class="card"><h2>No se han podido cargar los datos</h2>' +

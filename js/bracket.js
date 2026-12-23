@@ -78,6 +78,46 @@ const Bracket = (function () {
    * Los huecos que sobran son exentos ("byes") y los reciben los mejor
    * clasificados, así que sus rivales de primera ronda no existen y pasan solos.
    */
+  /*
+   * Vuelve a colocar un cuadro YA GUARDADO con la siembra actual.
+   *
+   * Hace falta porque el cuadro se guarda montado: una competición creada
+   * antes de cambiar la siembra se queda con la colocación vieja para
+   * siempre, y en el móvil se seguía viendo la 2 en mitad del tablón.
+   *
+   * Solo toca cuadros que no han empezado. Si ya hay algún combate jugado
+   * no se mueve nada: los resultados van atados a la casilla, y recolocar
+   * a media competición los mezclaría. Devuelve true si ha recolocado.
+   */
+  function reseed(bracket) {
+    if (!bracket || !bracket.seededIds || !bracket.rounds) return false;
+    const jugado = bracket.rounds.some(r => r.matches.some(m => m.status === 'played'));
+    if (jugado) return false;
+
+    const ids = bracket.seededIds;
+    const slots = seedSlots(bracket.size).map(seed => (seed <= ids.length ? ids[seed - 1] : null));
+
+    const primera = bracket.rounds[0].matches;
+    let cambia = false;
+    primera.forEach((m, i) => {
+      if (m.aId !== slots[i * 2] || m.bId !== slots[i * 2 + 1]) cambia = true;
+    });
+    if (!cambia) return false;
+
+    primera.forEach((m, i) => {
+      m.aId = slots[i * 2];
+      m.bId = slots[i * 2 + 1];
+      m.scoreA = null; m.scoreB = null; m.winnerId = null; m.status = 'pending';
+    });
+    // Las rondas siguientes se rehacen solas a partir de la primera.
+    bracket.rounds.slice(1).forEach(r => r.matches.forEach(m => {
+      m.aId = null; m.bId = null;
+      m.scoreA = null; m.scoreB = null; m.winnerId = null; m.status = 'pending';
+    }));
+    recalculate(bracket);
+    return true;
+  }
+
   function build(seededIds) {
     const n = seededIds.length;
     const size = sizeFor(n);
@@ -351,7 +391,7 @@ const Bracket = (function () {
   }
 
   return {
-    sizeFor, seedSlots, quarterOf, build, recalculate, setResult, setWalkover,
+    sizeFor, seedSlots, quarterOf, build, reseed, recalculate, setResult, setWalkover,
     applyWithdrawal, findMatch, isResolved,
     champion, isComplete, progress, finalRanking, roundName
   };

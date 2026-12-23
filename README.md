@@ -256,3 +256,15 @@ color neutro. En cuadros de menos de 8 no se colorea nada.
 
 Las secuencias de 16 y de 64 están copiadas en `tests/engine.js` tal como las
 publica la federación, así que si alguien toca la siembra las pruebas avisan.
+
+### Cuadros guardados de antes
+
+El cuadro se guarda ya montado, así que una competición creada antes de
+corregir la colocación se quedaría con la antigua para siempre. Al arrancar,
+la app recoloca sola los cuadros **que todavía no han empezado**.
+
+Los que ya tienen combates jugados **no se tocan**: los resultados van atados
+a su casilla y recolocar a media competición los mezclaría. Si quieres pasar
+uno en marcha a la colocación nueva, usa el botón *Rehacer el cuadro con la
+clasificación actual*, teniendo en cuenta que se pierden los resultados de
+directas ya metidos.

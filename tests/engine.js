@@ -223,6 +223,46 @@ const EngineTests = (function () {
       'un cuadro de 4 no debería llevar colores');
   });
 
+  test('Un cuadro guardado con la siembra vieja se recoloca al abrirlo', () => {
+    const ids = fakeIds(16, 'v');
+    const br = Bracket.build(ids);
+
+    /* Simulamos la siembra antigua, la que dejaba la 2 en mitad del tablón. */
+    let viejos = [1, 2];
+    while (viejos.length < 16) {
+      const n = viejos.length * 2, sig = [];
+      viejos.forEach(x => { sig.push(x); sig.push(n + 1 - x); });
+      viejos = sig;
+    }
+    const slots = viejos.map(seed => ids[seed - 1]);
+    br.rounds[0].matches.forEach((m, i) => { m.aId = slots[i * 2]; m.bId = slots[i * 2 + 1]; });
+
+    const abajoAntes = br.rounds[0].matches[7].bId;
+    assert(abajoAntes !== ids[1], 'el montaje de la prueba no reproduce el fallo');
+
+    assert(Bracket.reseed(br), 'debería haber recolocado el cuadro');
+    equal(br.rounds[0].matches[0].aId, ids[0], 'la 1 debería quedar arriba del todo');
+    equal(br.rounds[0].matches[7].bId, ids[1], 'la 2 debería quedar abajo del todo');
+
+    /* Ya recolocado, no vuelve a tocarlo. */
+    assert(!Bracket.reseed(br), 'no debería recolocar un cuadro que ya está bien');
+  });
+
+  test('Un cuadro ya empezado no se recoloca', () => {
+    const ids = fakeIds(8, 'e');
+    const br = Bracket.build(ids);
+    Bracket.setResult(br, br.rounds[0].matches[0].id, 15, 10);
+
+    /* Lo desordenamos a propósito: aun así no debe tocarlo, para no mezclar
+       los resultados que ya están metidos. */
+    br.rounds[0].matches[3].aId = ids[5];
+    br.rounds[0].matches[3].bId = ids[4];
+
+    assert(!Bracket.reseed(br), 'no debería recolocar un cuadro con combates jugados');
+    equal(br.rounds[0].matches[3].aId, ids[5], 'no debería haber movido a nadie');
+    equal(br.rounds[0].matches[0].status, 'played', 'debería conservar el resultado');
+  });
+
   test('Los exentos son solo de la primera ronda', () => {
     const br = Bracket.build(fakeIds(6, 's'));
     equal(br.rounds[0].matches.filter(m => m.status === 'bye').length, 2, 'deberían salir 2 exentos');
