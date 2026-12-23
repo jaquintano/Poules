@@ -563,6 +563,9 @@ header.top #btn-menu {
   font-size: 15px;
 }
 #menu button + button { border-top: 1px solid var(--line); }
+/* Sin esto el menú no se oculta nunca: "display: flex" sobre un selector de
+   id gana al "[hidden] { display: none }" que trae el navegador. */
+#menu[hidden], #menu-backdrop[hidden] { display: none; }
 @media (orientation: landscape) {
   #menu { top: calc(40px + env(safe-area-inset-top)); }
 }

@@ -17,7 +17,7 @@
    * IMPORTANTE al tocar esto: sube también CACHE_VERSION en sw.js al mismo
    * número ('poules-v10'), o el móvil seguirá sirviendo los ficheros viejos.
    */
-  const APP_VERSION = 16;
+  const APP_VERSION = 17;
   const APP_VERSION_DATE = '2026-12-23';
 
   /* ------------------------------------------------------------------ *
@@ -1907,6 +1907,46 @@
   /* ------------------------------------------------------------------ *
    * Arranque
    * ------------------------------------------------------------------ */
+
+  /* ------------------------------------------------------------------ *
+   * Botón "atrás" de Android
+   *
+   * Sin esto, el primer toque cierra la aplicación de golpe, y en mitad de
+   * una competición eso asusta. Dejamos siempre una entrada de historial de
+   * sobra ("la trampa"): cada toque de atrás la consume y nosotros decidimos
+   * qué cerrar. Ya en la pantalla de inicio hacen falta dos toques seguidos
+   * para salir de verdad.
+   * ------------------------------------------------------------------ */
+
+  const MS_PARA_SALIR = 2000;
+  let ultimoAtras = 0;
+
+  function ponerTrampa() {
+    history.pushState({ poules: true }, '');
+  }
+
+  window.addEventListener('popstate', function () {
+    // 1. Lo primero que se cierra es lo que está por encima de todo.
+    if (!$('#menu').hidden) { ponerTrampa(); closeMenu(); return; }
+    if (dlg && dlg.open) { ponerTrampa(); closeScore(); return; }
+
+    // 2. Si no estamos en el inicio, atrás vuelve dentro de la aplicación.
+    if (state.screen !== 'home') { ponerTrampa(); goBack(); return; }
+
+    // 3. En el inicio: dos toques seguidos para salir.
+    const ahora = Date.now();
+    if (ahora - ultimoAtras < MS_PARA_SALIR) {
+      /* Segundo toque: ya hemos consumido una entrada, retrocedemos otra
+         y la aplicación se cierra. */
+      setTimeout(() => history.back(), 0);
+      return;
+    }
+    ultimoAtras = ahora;
+    ponerTrampa();
+    toast('Pulsa otra vez para salir');
+  });
+
+  ponerTrampa();
 
   Promise.all([DB.all('fencers'), DB.all('competitions')]).then(function (res) {
     fencers = res[0] || [];

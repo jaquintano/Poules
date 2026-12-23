@@ -324,3 +324,19 @@ Como los empates comparten puesto (1, 2, 2, 4...), el corte puede caer dentro
 de un empate y quedar más gente en puesto de pasar que plazas hay. Cuando
 pasa, la pantalla lo avisa con los dos números y recuerda deshacer el empate
 antes de cerrar las poules.
+
+## Botón «atrás» de Android
+
+Sin hacer nada, el primer toque de atrás cierra la aplicación de golpe, y en
+mitad de una competición eso asusta. La app deja siempre una entrada de
+historial de sobra, de forma que cada toque lo recoge ella y decide qué
+cerrar, en este orden:
+
+1. El menú de la esquina, si está abierto.
+2. El marcador, si está abierto.
+3. Si no estás en el inicio, vuelve al inicio.
+4. Ya en el inicio, el primer toque solo avisa («Pulsa otra vez para salir»).
+   Hace falta un segundo toque **antes de 2 segundos** para salir de verdad.
+
+Pasados esos 2 segundos la cuenta se reinicia, así que un toque suelto nunca
+cierra la aplicación.
