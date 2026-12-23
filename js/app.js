@@ -17,7 +17,7 @@
    * IMPORTANTE al tocar esto: sube también CACHE_VERSION en sw.js al mismo
    * número ('poules-v10'), o el móvil seguirá sirviendo los ficheros viejos.
    */
-  const APP_VERSION = 14;
+  const APP_VERSION = 15;
   const APP_VERSION_DATE = '2026-12-23';
 
   /* ------------------------------------------------------------------ *
@@ -321,6 +321,13 @@
     render();
   }
 
+  /* "6, 5 y 5", o solo "4" cuando todas las poules son iguales. */
+  function sizesText(sizes) {
+    if (sizes.every(s => s === sizes[0])) return String(sizes[0]);
+    if (sizes.length === 2) return sizes[0] + ' y ' + sizes[1];
+    return sizes.slice(0, -1).join(', ') + ' y ' + sizes[sizes.length - 1];
+  }
+
   /* Cuántos asaltos salen con un reparto, que es lo que marca lo que dura. */
   function pouleBoutsText(sizes) {
     const total = sizes.reduce((acc, s) => acc + (s * (s - 1)) / 2, 0);
@@ -394,7 +401,7 @@
             ' data-act="set-poule-count" data-n="' + o.count + '">' +
             '<span class="o-mark">' + (marcada ? '●' : '○') + '</span>' +
             '<span class="o-text"><strong>' +
-            o.count + (o.count === 1 ? ' poule de ' : ' poules de ') + o.sizes.join(' y ') +
+            o.count + (o.count === 1 ? ' poule de ' : ' poules de ') + sizesText(o.sizes) +
             '</strong>' +
             (o.suggested ? '<span class="o-tag">recomendada</span>' : '') +
             '<span class="o-sub">' + pouleBoutsText(o.sizes) + '</span>' +
@@ -404,16 +411,18 @@
       } else {
         html += '<p class="muted">Con ' + n + ' tiradores sale <strong>' +
           opciones[0].count + (opciones[0].count === 1 ? ' poule de ' : ' poules de ') +
-          opciones[0].sizes.join(' y ') + '</strong>. ' + pouleBoutsText(opciones[0].sizes) + '</p>';
+          sizesText(opciones[0].sizes) + '</strong>. ' + pouleBoutsText(opciones[0].sizes) + '</p>';
       }
 
-      /* Solo avisamos si el reparto elegido es de los de último recurso:
-         poules de 4, o poules largas. Las de 5 no necesitan aviso. */
-      if (Poules.sizeTier(sizes) === 2) {
-        const corta = sizes.some(s => s < 5);
-        html += '<p class="notice">Lo ideal son 6 o 7 tiradores por poule, y con ' + n +
-          ' no sale ningún reparto así. ' +
-          (corta ? 'Las poules de 4 dejan solo 3 asaltos a cada uno. ' : '') +
+      /* Avisamos solo si el reparto elegido no deja ninguna poule de 6 o 7. */
+      if (Poules.idealUse(sizes) === 0) {
+        const cortas = sizes.some(s => s < Poules.IDEAL_MIN);
+        html += '<p class="notice">Lo ideal son ' + Poules.IDEAL_MIN + ' o ' + Poules.IDEAL_MAX +
+          ' tiradores por poule, y este reparto no deja ninguna de ese tamaño. ' +
+          (cortas
+            ? 'Con poules de ' + Math.min.apply(null, sizes) + ' cada uno tira solo ' +
+              (Math.min.apply(null, sizes) - 1) + ' asaltos. '
+            : 'Son poules largas: cada uno tira ' + (Math.max.apply(null, sizes) - 1) + ' asaltos. ') +
           'Se puede seguir igualmente.</p>';
       }
     } else {

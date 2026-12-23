@@ -52,43 +52,47 @@ const Poules = (function () {
    * dentro de 5-7, se elige el reparto cuya media se acerque más a 6,5.
    */
   /*
-   * Lo ideal es entre 6 y 7 por poule, pero se admiten desde 4 para que un
-   * club pequeño pueda repartir en dos poules en vez de hacer una enorme.
-   * MAX_SIZE es solo el tope de lo "ideal": una poule única puede ser mayor.
+   * Se admiten poules de 4 a 9 tiradores. Un club pequeño a veces prefiere
+   * una poule larga (menos jornadas, más asaltos por cabeza) y otras veces
+   * varias cortas, según el tiempo que haya. Se ofrecen todas las formas
+   * posibles dentro de ese margen.
+   *
+   * Lo que se PREFIERE sigue siendo 6 o 7 por poule: los repartos que más
+   * aprovechan ese tamaño se ponen los primeros.
    */
-  const IDEAL = 6.5, MIN_SIZE = 4, MAX_SIZE = 7;
-  const MAX_OFRECIDA = 10;   // no ofrecemos poules de más de 10: se hacen eternas
+  const MIN_SIZE = 4, MAX_SIZE = 9;
+  const IDEAL_MIN = 6, IDEAL_MAX = 7, IDEAL = 6.5;
 
   /*
-   * Lo bueno que es un reparto, por niveles:
-   *   0 = todas las poules de 6 o 7  -> lo ideal
-   *   1 = todas entre 5 y 7          -> aceptable
-   *   2 = cualquier otra cosa        -> último recurso (poules de 4, o largas)
+   * Cuántos tiradores quedan en poules del tamaño ideal (6 o 7). Es la
+   * medida de "cuánto aprovecha" un reparto: cuanto más alto, mejor.
    */
-  function sizeTier(sizes) {
-    if (sizes.every(s => s >= 6 && s <= MAX_SIZE)) return 0;
-    if (sizes.every(s => s >= 5 && s <= MAX_SIZE)) return 1;
-    return 2;
+  function idealUse(sizes) {
+    return sizes.reduce((acc, s) => acc + (s >= IDEAL_MIN && s <= IDEAL_MAX ? s : 0), 0);
+  }
+
+  /* Un reparto es válido si todas sus poules caben en el margen admitido. */
+  function validLayout(sizes) {
+    return sizes.length > 0 && sizes.every(s => s >= MIN_SIZE && s <= MAX_SIZE);
   }
 
   /*
-   * El reparto recomendado: primero el mejor nivel, y dentro del nivel el que
-   * deje las poules más cerca del tamaño ideal. Así siempre se recomienda una
-   * combinación de 6 o 7 cuando existe.
+   * Ordena los repartos: delante los que más aprovechan las poules de 6 o 7
+   * y, a igualdad, los que dejan las poules más cerca de ese tamaño.
    */
+  function compareLayouts(a, b) {
+    const usoA = idealUse(a.sizes), usoB = idealUse(b.sizes);
+    if (usoA !== usoB) return usoB - usoA;
+    const devA = Math.abs(a.sizes.reduce((x, y) => x + y, 0) / a.count - IDEAL);
+    const devB = Math.abs(b.sizes.reduce((x, y) => x + y, 0) / b.count - IDEAL);
+    if (devA !== devB) return devA - devB;
+    return a.count - b.count;
+  }
+
+  /* El reparto recomendado es, sencillamente, el primero de la lista. */
   function suggestPouleCount(n) {
-    if (n < 2) return 1;
-    let best = null;
-    for (let p = 1; p <= n; p++) {
-      const sizes = pouleSizes(n, p);
-      if (sizes.some(s => s < 2)) continue;   // poules de uno no son poules
-      const tier = sizeTier(sizes);
-      const dev = Math.abs(n / p - IDEAL);
-      if (!best || tier < best.tier || (tier === best.tier && dev < best.dev)) {
-        best = { p: p, tier: tier, dev: dev };
-      }
-    }
-    return best ? best.p : 1;
+    const opciones = layoutOptions(n);
+    return opciones.length ? opciones[0].count : 1;
   }
 
   /*
@@ -111,37 +115,21 @@ const Poules = (function () {
   }
 
   /*
-   * Las formas razonables de repartir n tiradores en poules, para que la
-   * persona elija.
-   *
-   * Las poules de 4 son el último recurso: solo se ofrecen cuando NO existe
-   * ningún reparto en el que todas las poules tengan entre 5 y 7. Con 12
-   * tiradores, por ejemplo, salen 2 poules de 6 y no se ofrece 3 de 4; con 8
-   * no hay forma de evitarlo, así que sí aparecen 2 de 4.
-   *
-   * Tampoco se ofrecen poules larguísimas (más de MAX_OFRECIDA).
+   * Todas las formas de repartir n tiradores en poules de 4 a 9, ordenadas
+   * de mejor a peor: primero las que más aprovechan las poules de 6 o 7.
+   * La primera de la lista es la recomendada.
    */
   function layoutOptions(n) {
     if (n < 2) return [];
-    const sugerida = suggestPouleCount(n);
-
-    let hayDeCincoASiete = false;
-    for (let p = 1; p <= n; p++) {
-      if (pouleSizes(n, p).every(s => s >= 5 && s <= MAX_SIZE)) { hayDeCincoASiete = true; break; }
-    }
-    const minimo = hayDeCincoASiete ? 5 : MIN_SIZE;
-
     const opciones = [];
     for (let p = 1; p <= n; p++) {
       const sizes = pouleSizes(n, p);
-      const valido = sizes.every(s => s >= minimo) &&
-        Math.max.apply(null, sizes) <= MAX_OFRECIDA;
-      if (!valido && p !== sugerida) continue;
-      opciones.push({ count: p, sizes: sizes, suggested: p === sugerida });
+      if (validLayout(sizes)) opciones.push({ count: p, sizes: sizes, suggested: false });
     }
-    if (!opciones.length) {
-      opciones.push({ count: 1, sizes: pouleSizes(n, 1), suggested: true });
-    }
+    /* Con muy pocos tiradores puede no caber ningún reparto: una poule y ya. */
+    if (!opciones.length) opciones.push({ count: 1, sizes: pouleSizes(n, 1), suggested: false });
+    opciones.sort(compareLayouts);
+    opciones[0].suggested = true;
     return opciones;
   }
 
@@ -340,9 +328,9 @@ const Poules = (function () {
   }
 
   return {
-    BOUT_ORDERS, boutOrder, pouleSizes, sizeTier, suggestPouleCount, layoutOptions, distribute, shuffle,
+    BOUT_ORDERS, boutOrder, pouleSizes, idealUse, suggestPouleCount, layoutOptions, distribute, shuffle,
     build, buildPoule, standings, statsFor, compare, isComplete, progress,
     addFencerToPoule, emptiestPoule, withdraw, reinstate, pouleOf,
-    MIN_SIZE, MAX_SIZE
+    MIN_SIZE, MAX_SIZE, IDEAL_MIN, IDEAL_MAX
   };
 })();

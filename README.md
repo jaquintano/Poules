@@ -271,28 +271,29 @@ directas ya metidos.
 
 ## Repartir las poules
 
-Lo ideal son **6 o 7 tiradores por poule**. Las de 5 se aceptan sin más, y las
-de **4 son el último recurso**: solo se ofrecen cuando no existe ningún
-reparto en el que todas las poules tengan entre 5 y 7.
+Se admiten poules de **4 a 9 tiradores**. Un club pequeño a veces prefiere una
+poule larga (menos jornadas, más asaltos por cabeza) y otras veces varias
+cortas, según el tiempo que haya, así que la app ofrece **todas** las formas
+posibles dentro de ese margen.
 
-El reparto **recomendado** es siempre uno de 6 o 7 cuando existe. Si no
-existe, el que más se acerque, prefiriendo poules de 5 antes que de 4.
+El orden no es arbitrario: delante van las combinaciones que **más aprovechan
+las poules de 6 o 7**, que es el tamaño preferido. A igualdad, las que dejan
+las poules más cerca de ese tamaño. La primera de la lista es la recomendada.
 
-Cuando hay más de una forma válida de repartir, la app **pregunta**, e indica
-cuántos asaltos salen en cada caso, que es lo que marca lo que dura la
-jornada. Si solo hay una, lo dice y sigue.
+Cada opción indica cuántos asaltos salen, que es lo que marca lo que dura la
+jornada.
 
 ```
- 8 tiradores -> 1 de [8] *   2 de [4,4]      (no hay nada entre 5 y 7)
- 9 tiradores -> 1 de [9]     2 de [5,4] *
-10 tiradores -> 1 de [10]    2 de [5,5] *
-12 tiradores -> 2 de [6,6] *                 (3 de 4 ya no se ofrece)
-16 tiradores -> 2 de [8,8]   3 de [6,5,5] *
-20 tiradores -> 2 de [10,10] 3 de [7,7,6] *  4 de [5,5,5,5]
-24 tiradores -> 3 de [8,8,8] 4 de [6,6,6,6] *
+ 8 -> 1 de [8] *      2 de [4,4]
+12 -> 2 de [6,6] *    3 de [4,4,4]
+15 -> 2 de [8,7] *    3 de [5,5,5]        (el 7 cuenta: [8,7] aprovecha más)
+16 -> 3 de [6,5,5] *  2 de [8,8]          4 de [4,4,4,4]
+20 -> 3 de [7,7,6] *  4 de [5,5,5,5]      5 de [4,4,4,4,4]
+24 -> 4 de [6,6,6,6] * 3 de [8,8,8]       5 de [5,5,5,5,4]  6 de [4,4,4,4,4,4]
 ```
 
-No se ofrecen poules de más de 10: se hacen eternas.
+Si el reparto elegido no deja ninguna poule de 6 o 7, la pantalla lo avisa y
+dice cuántos asaltos tira cada uno, pero deja seguir.
 
 
 ## Bajas de tiradores y borrado de competiciones

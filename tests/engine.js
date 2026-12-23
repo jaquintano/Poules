@@ -45,7 +45,7 @@ const EngineTests = (function () {
     }
   });
 
-  test('La recomendación busca poules de 5 a 7 tiradores', () => {
+  test('La recomendación se queda dentro del margen admitido', () => {
     [10, 11, 12, 13, 14, 15, 20, 24, 30, 40, 50].forEach(n => {
       const sizes = Poules.pouleSizes(n, Poules.suggestPouleCount(n));
       sizes.forEach(s => assert(s >= Poules.MIN_SIZE && s <= Poules.MAX_SIZE,
@@ -278,26 +278,40 @@ const EngineTests = (function () {
     assert(o.some(x => x.suggested), 'alguna debería venir marcada como recomendada');
   });
 
-  test('Las poules de 4 son el último recurso', () => {
-    /* Si existe algún reparto con todas las poules entre 5 y 7, no debe
-       ofrecerse ninguno con poules de 4. */
-    for (let n = 2; n <= 60; n++) {
-      let hayDeCincoASiete = false;
+  test('Se ofrecen todas las combinaciones de 4 a 9 por poule', () => {
+    for (let n = 4; n <= 60; n++) {
+      const o = Poules.layoutOptions(n);
+      /* Las esperadas: todos los repartos cuyas poules caben en 4..9. */
+      const esperadas = [];
       for (let p = 1; p <= n; p++) {
-        if (Poules.pouleSizes(n, p).every(s => s >= 5 && s <= 7)) { hayDeCincoASiete = true; break; }
+        const sizes = Poules.pouleSizes(n, p);
+        if (sizes.every(x => x >= 4 && x <= 9)) esperadas.push(p);
       }
-      if (!hayDeCincoASiete) continue;
-      Poules.layoutOptions(n).forEach(o => {
-        assert(o.sizes.every(s => s >= 5),
-          n + ' tiradores: se ofrece [' + o.sizes.join(',') + '] habiendo opción de 5 a 7');
-      });
+      if (!esperadas.length) continue;
+      equal(o.map(x => x.count).slice().sort((a, b) => a - b), esperadas,
+        n + ' tiradores: las combinaciones ofrecidas no son todas las de 4 a 9');
+      o.forEach(x => equal(x.sizes.reduce((a, b) => a + b, 0), n,
+        n + ' tiradores: el reparto no suma el total'));
     }
-    /* Con 12 sale 2 de 6, así que 3 de 4 no debe aparecer. */
+    /* Con 12 vuelven a ofrecerse las poules de 4, pero detrás. */
     const doce = Poules.layoutOptions(12);
-    assert(!doce.some(o => o.sizes.some(s => s < 5)), 'con 12 no debería ofrecerse ninguna poule de 4');
-    /* Con 8 no hay alternativa, así que sí. */
-    assert(Poules.layoutOptions(8).some(o => o.sizes.join() === '4,4'),
-      'con 8 sí debería ofrecerse 2 poules de 4');
+    equal(doce.map(x => x.sizes.join('+')), ['6+6', '4+4+4'],
+      'con 12 deberían ofrecerse 2 de 6 y, detrás, 3 de 4');
+  });
+
+  test('Delante van las combinaciones que más usan poules de 6 o 7', () => {
+    for (let n = 4; n <= 60; n++) {
+      const o = Poules.layoutOptions(n);
+      for (let i = 1; i < o.length; i++) {
+        assert(Poules.idealUse(o[i - 1].sizes) >= Poules.idealUse(o[i].sizes),
+          n + ' tiradores: [' + o[i].sizes.join(',') + '] debería ir antes que [' +
+          o[i - 1].sizes.join(',') + ']');
+      }
+    }
+    /* Casos concretos: con 15, [8,7] va antes que [5,5,5] porque aprovecha un 7. */
+    equal(Poules.layoutOptions(15).map(x => x.sizes.join('+')), ['8+7', '5+5+5'],
+      'con 15 debería ir primero 2 de [8,7]');
+    equal(Poules.layoutOptions(16)[0].sizes, [6, 5, 5], 'con 16 debería ir primero 3 de [6,5,5]');
   });
 
   test('Se recomienda siempre un reparto de 6 o 7 cuando existe', () => {
@@ -320,12 +334,13 @@ const EngineTests = (function () {
     }
   });
 
-  test('No se ofrecen poules larguísimas', () => {
-    [8, 9, 10, 12, 16, 20, 24, 30, 40].forEach(n => {
+  test('No se ofrecen poules fuera del margen de 4 a 9', () => {
+    [8, 9, 10, 12, 16, 20, 24, 30, 40, 55].forEach(n => {
       Poules.layoutOptions(n).forEach(o => {
-        equal(o.sizes.reduce((a, b) => a + b, 0), n, n + ' tiradores: el reparto no suma el total');
-        o.sizes.forEach(s => assert(s <= 10,
-          n + ' tiradores: se ofrece una poule de ' + s + ', demasiado larga'));
+        o.sizes.forEach(s => {
+          assert(s >= 4, n + ' tiradores: se ofrece una poule de ' + s + ', demasiado corta');
+          assert(s <= 9, n + ' tiradores: se ofrece una poule de ' + s + ', demasiado larga');
+        });
       });
     });
   });
