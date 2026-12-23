@@ -363,6 +363,23 @@ dialog .dlg-body h3 { margin-top: 0; text-transform: none; font-size: 15px; lett
 }
 .tabs button.active { background: var(--surface); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 
+/* Selector de poule: nombre completo arriba, asaltos jugados debajo.
+   Se reparten en varias filas si hay muchas poules, para que ninguna
+   quede fuera de pantalla. */
+.tabs-poules { flex-wrap: wrap; }
+.tabs-poules button {
+  flex: 1 1 auto;
+  min-width: 82px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1.2;
+}
+.tabs-poules .t-main { font-size: 14px; }
+.tabs-poules .t-sub { font-size: 11px; }
+
 /* Editor de la tabla de puntos */
 .tier { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 10px; }
 .tier-field { flex: 1; min-width: 0; }

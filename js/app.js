@@ -450,11 +450,14 @@
     let html = '';
 
     if (comp.poules.length > 1) {
-      html += '<div class="tabs">';
+      /* El nombre entero ("Poule 1") y el contador en líneas separadas: antes
+         iban seguidos y "1" + "0/10" se leía de corrido como "10/10". */
+      html += '<div class="tabs tabs-poules">';
       comp.poules.forEach((p, i) => {
         const pp = Poules.progress([p]);
         html += '<button class="' + (state.pouleIndex === i ? 'active' : '') + '" data-act="poule" data-i="' + i + '">' +
-          (i + 1) + ' <span class="muted">' + pp.done + '/' + pp.total + '</span></button>';
+          '<span class="t-main">' + esc(p.name) + '</span>' +
+          '<span class="t-sub muted">' + pp.done + '/' + pp.total + '</span></button>';
       });
       html += '</div>';
     }
@@ -1437,13 +1440,31 @@
     render();
   }
 
+  /*
+   * La pantalla se repinta entera en cada cambio, y eso perdía el sitio donde
+   * estabas mirando: marcar una casilla al final de una lista larga te subía
+   * de un salto al principio.
+   *
+   * Ahora solo se sube arriba del todo cuando de verdad cambias de vista
+   * (de pantalla, de pestaña, de poule o de ronda del cuadro). Si sigues en
+   * la misma, se conserva la posición: marcar participantes, meter un
+   * resultado o abrir un panel te deja donde estabas.
+   */
+  let lastViewKey = '';
+
   function render() {
-    window.scrollTo(0, 0);
+    const viewKey = [state.screen, state.tab, state.pouleIndex, state.deRound].join('|');
+    const sameView = viewKey === lastViewKey;
+    const y = window.scrollY;
+    lastViewKey = viewKey;
+
     if (state.screen === 'home') renderHome();
     else if (state.screen === 'fencers') renderFencers();
     else if (state.screen === 'ranking') renderClubRanking();
     else if (state.screen === 'new') renderNew();
     else if (state.screen === 'comp') renderComp();
+
+    window.scrollTo(0, sameView ? y : 0);
   }
 
   /* ------------------------------------------------------------------ *
