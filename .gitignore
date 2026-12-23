@@ -6,3 +6,6 @@ desktop.ini
 # Editores
 .vscode/
 .idea/
+
+# Documentos de trabajo propios: se quedan en local, no se publican
+info/
