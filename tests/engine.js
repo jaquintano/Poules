@@ -263,6 +263,44 @@ const EngineTests = (function () {
     equal(br.rounds[0].matches[0].status, 'played', 'debería conservar el resultado');
   });
 
+  test('Se admiten poules desde 4 tiradores', () => {
+    equal(Poules.MIN_SIZE, 4, 'el mínimo por poule debería ser 4');
+    const sizes = Poules.pouleSizes(8, 2);
+    equal(sizes, [4, 4], 'ocho tiradores en dos poules deberían salir 4 y 4');
+    assert(sizes.every(s => s >= Poules.MIN_SIZE), 'cuatro por poule debería valer');
+  });
+
+  test('Con 8 tiradores se ofrece elegir entre una poule o dos', () => {
+    const o = Poules.layoutOptions(8);
+    equal(o.length, 2, 'con 8 deberían salir dos formas de repartir');
+    equal(o[0].sizes, [8], 'la primera opción debería ser una poule de 8');
+    equal(o[1].sizes, [4, 4], 'la segunda opción debería ser dos poules de 4');
+    assert(o.some(x => x.suggested), 'alguna debería venir marcada como recomendada');
+  });
+
+  test('No se ofrecen repartos con poules de menos de 4 ni larguísimas', () => {
+    [8, 9, 10, 12, 16, 20, 24, 30].forEach(n => {
+      Poules.layoutOptions(n).forEach(o => {
+        const total = o.sizes.reduce((a, b) => a + b, 0);
+        equal(total, n, n + ' tiradores: el reparto no suma el total');
+        o.sizes.forEach(s => {
+          assert(s >= Poules.MIN_SIZE,
+            n + ' tiradores: se ofrece una poule de ' + s + ', por debajo del mínimo');
+          assert(s <= 10,
+            n + ' tiradores: se ofrece una poule de ' + s + ', demasiado larga');
+        });
+      });
+    });
+  });
+
+  test('Con pocos tiradores sale una sola forma de repartir', () => {
+    [4, 5, 6, 7].forEach(n => {
+      const o = Poules.layoutOptions(n);
+      equal(o.length, 1, n + ' tiradores deberían dar una sola opción');
+      equal(o[0].sizes, [n], n + ' tiradores deberían ir en una poule');
+    });
+  });
+
   test('Los exentos son solo de la primera ronda', () => {
     const br = Bracket.build(fakeIds(6, 's'));
     equal(br.rounds[0].matches.filter(m => m.status === 'bye').length, 2, 'deberían salir 2 exentos');

@@ -268,3 +268,30 @@ a su casilla y recolocar a media competición los mezclaría. Si quieres pasar
 uno en marcha a la colocación nueva, usa el botón *Rehacer el cuadro con la
 clasificación actual*, teniendo en cuenta que se pierden los resultados de
 directas ya metidos.
+
+## Repartir las poules
+
+Lo ideal son **6 o 7 tiradores por poule**, pero se admiten desde **4**, para
+que un club pequeño pueda hacer dos poules cortas en vez de una larga.
+
+A partir de 8 participantes casi siempre hay más de una forma de repartir, y
+entonces la app **pregunta** en vez de decidir sola. Con 8, por ejemplo,
+ofrece *1 poule de 8* o *2 poules de 4 y 4*, indicando cuántos asaltos salen
+en cada caso, que es lo que marca lo que dura la jornada.
+
+No se ofrecen repartos con alguna poule de menos de 4, ni poules de más de 10
+(se hacen eternas). La opción marcada como *recomendada* es la que más se
+acerca a tener entre 4 y 7 por poule.
+
+## Bajas de tiradores y borrado de competiciones
+
+En **Tiradores del club**, cada tirador se puede quitar de la lista:
+
+- Quien **no ha competido nunca** se borra del todo.
+- Quien **ya ha competido** se da de baja: desaparece de la lista, del ranking
+  y de los participantes elegibles, pero su nombre se conserva en las
+  competiciones ya jugadas, para que el histórico siga leyéndose. Aparece en
+  un apartado *Dados de baja* desde el que se le puede volver a dar de alta.
+
+Una competición se borra desde su propia pantalla, en el menú **⋮** de la
+esquina. Pide confirmación y avisa de lo que se pierde.

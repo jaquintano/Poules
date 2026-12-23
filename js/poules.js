@@ -51,7 +51,13 @@ const Poules = (function () {
    * de 5 a 7. Si con ningún reparto se consigue que TODAS las poules queden
    * dentro de 5-7, se elige el reparto cuya media se acerque más a 6,5.
    */
-  const IDEAL = 6.5, MIN_SIZE = 5, MAX_SIZE = 7;
+  /*
+   * Lo ideal es entre 6 y 7 por poule, pero se admiten desde 4 para que un
+   * club pequeño pueda repartir en dos poules en vez de hacer una enorme.
+   * MAX_SIZE es solo el tope de lo "ideal": una poule única puede ser mayor.
+   */
+  const IDEAL = 6.5, MIN_SIZE = 4, MAX_SIZE = 7;
+  const MAX_OFRECIDA = 10;   // no ofrecemos poules de más de 10: se hacen eternas
 
   function suggestPouleCount(n) {
     if (n < MIN_SIZE) return 1;
@@ -83,6 +89,31 @@ const Poules = (function () {
       indexes.forEach(i => slots.push(i));
     }
     return slots;
+  }
+
+  /*
+   * Las formas razonables de repartir n tiradores en poules, para que la
+   * persona elija. Se descartan los repartos con alguna poule de menos de
+   * MIN_SIZE, y los que harían una poule larguísima. A partir de 8 tiradores
+   * casi siempre hay más de una opción (por ejemplo 1 de 8 o 2 de 4), y es
+   * entonces cuando tiene sentido preguntar.
+   */
+  function layoutOptions(n) {
+    if (n < 2) return [];
+    const opciones = [];
+    const sugerida = suggestPouleCount(n);
+    for (let p = 1; p <= n; p++) {
+      const sizes = pouleSizes(n, p);
+      const valido = sizes.every(s => s >= MIN_SIZE) &&
+        Math.max.apply(null, sizes) <= MAX_OFRECIDA;
+      if (!valido && p !== sugerida) continue;
+      opciones.push({ count: p, sizes: sizes, suggested: p === sugerida });
+    }
+    /* Si no hubiera ninguna (muy pocos tiradores), al menos una poule. */
+    if (!opciones.length) {
+      opciones.push({ count: 1, sizes: pouleSizes(n, 1), suggested: true });
+    }
+    return opciones;
   }
 
   function distribute(orderedIds, sizes) {
@@ -280,7 +311,7 @@ const Poules = (function () {
   }
 
   return {
-    BOUT_ORDERS, boutOrder, pouleSizes, suggestPouleCount, distribute, shuffle,
+    BOUT_ORDERS, boutOrder, pouleSizes, suggestPouleCount, layoutOptions, distribute, shuffle,
     build, buildPoule, standings, statsFor, compare, isComplete, progress,
     addFencerToPoule, emptiestPoule, withdraw, reinstate, pouleOf,
     MIN_SIZE, MAX_SIZE

@@ -17,7 +17,7 @@
    * IMPORTANTE al tocar esto: sube también CACHE_VERSION en sw.js al mismo
    * número ('poules-v10'), o el móvil seguirá sirviendo los ficheros viejos.
    */
-  const APP_VERSION = 12;
+  const APP_VERSION = 13;
   const APP_VERSION_DATE = '2026-12-23';
 
   /* ------------------------------------------------------------------ *
@@ -51,6 +51,15 @@
 
   function fencerById(id) {
     return fencers.find(f => f.id === id) || null;
+  }
+
+  /*
+   * Los tiradores dados de baja siguen guardados para que las competiciones
+   * de antes sigan enseñando su nombre, pero desaparecen de la lista del
+   * club, de los participantes elegibles y del ranking.
+   */
+  function activeFencers() {
+    return fencers.filter(f => !f.retired);
   }
 
   function nameOf(id) {
@@ -92,6 +101,27 @@
   /* ------------------------------------------------------------------ *
    * Guardado
    * ------------------------------------------------------------------ */
+
+  /* Borra la competición abierta, con un aviso claro de lo que se pierde. */
+  function deleteCompetition() {
+    closeMenu();
+    if (!comp) return;
+    const cuenta = comp.countsForRanking !== false && comp.bracket &&
+      Bracket.isComplete(comp.bracket);
+    if (!confirm('¿Borrar la competición "' + comp.name + '"?\n\n' +
+      'Se pierden sus poules, su cuadro y sus resultados. Esto no se puede deshacer.' +
+      (cuenta ? '\n\nAdemás, dejará de contar para el ranking del club.' : ''))) return;
+
+    const id = comp.id;
+    DB.remove('competitions', id).then(() => {
+      competitions = competitions.filter(c => c.id !== id);
+      comp = null;
+      state.screen = 'home';
+      state.tab = 'poules';
+      render();
+      toast('Competición borrada');
+    });
+  }
 
   function saveComp() {
     if (!comp) return Promise.resolve();
@@ -141,9 +171,14 @@
    * competición ya puntuada actualiza el ranking solo.
    */
   function scoredCompetitions() {
+    /* Quien está de baja no cuenta para el ranking del club. */
+    const bajas = fencers.filter(f => f.retired).map(f => f.id);
     return competitions
       .filter(c => c.countsForRanking !== false && c.bracket && Bracket.isComplete(c.bracket))
-      .map(c => ({ id: c.id, name: c.name, date: c.date, results: competitionResults(c) }));
+      .map(c => ({
+        id: c.id, name: c.name, date: c.date,
+        results: (competitionResults(c) || []).filter(r => bajas.indexOf(r.fencerId) < 0)
+      }));
   }
 
   function clubPointsMap() {
@@ -232,19 +267,35 @@
       html += '<div class="empty-state">Aún no hay tiradores.</div>';
     } else {
       html += '<ul class="list">';
-      fencers.slice().sort((a, b) => a.name.localeCompare(b.name, 'es')).forEach(f => {
+      activeFencers().slice().sort((a, b) => a.name.localeCompare(b.name, 'es')).forEach(f => {
         const used = competitions.some(c => c.participantIds.indexOf(f.id) >= 0);
         html += '<li><div class="grow"><strong>' + esc(f.name) + '</strong>' +
           (f.nickname ? '<div class="muted">alias: ' + esc(f.nickname) + '</div>' : '') +
           '</div>' +
           '<button class="ghost small" data-act="edit-fencer" data-id="' + esc(f.id) + '">Editar</button>' +
-          (used ? '' : '<button class="ghost small danger" data-act="del-fencer" data-id="' + esc(f.id) + '">Borrar</button>') +
+          '<button class="ghost small danger" data-act="del-fencer" data-id="' + esc(f.id) + '">' +
+          (used ? 'Dar de baja' : 'Borrar') + '</button>' +
           '</li>';
       });
       html += '</ul>';
-      html += '<p class="muted">Solo se pueden borrar los tiradores que no han participado en ninguna competición.</p>';
+      html += '<p class="muted">A quien ya ha competido se le da de baja: desaparece de esta lista y ' +
+        'del ranking, pero su nombre se conserva en las competiciones ya jugadas. ' +
+        'A quien no ha competido nunca se le borra del todo.</p>';
     }
     html += '</div>';
+
+    /* --- Dados de baja, por si hay que recuperar a alguien --- */
+    const bajas = fencers.filter(f => f.retired)
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    if (bajas.length) {
+      html += '<div class="card"><h2>Dados de baja (' + bajas.length + ')</h2><ul class="list">';
+      bajas.forEach(f => {
+        html += '<li><div class="grow muted">' + esc(f.name) + '</div>' +
+          '<button class="ghost small" data-act="unretire-fencer" data-id="' + esc(f.id) + '">Volver a dar de alta</button>' +
+          '</li>';
+      });
+      html += '</ul></div>';
+    }
 
     main.innerHTML = html;
     bottom.innerHTML = '';
@@ -270,6 +321,14 @@
     render();
   }
 
+  /* Cuántos asaltos salen con un reparto, que es lo que marca lo que dura. */
+  function pouleBoutsText(sizes) {
+    const total = sizes.reduce((acc, s) => acc + (s * (s - 1)) / 2, 0);
+    const maxPoule = Math.max.apply(null, sizes);
+    return total + (total === 1 ? ' asalto en total' : ' asaltos en total') +
+      ', ' + (maxPoule - 1) + ' por tirador';
+  }
+
   function renderNew() {
     setHeader('Nueva competición', 'Paso a paso', true);
 
@@ -291,7 +350,8 @@
       '<div class="row"><input id="quick-fencer" class="grow" placeholder="Añadir tirador nuevo" autocomplete="off">' +
       '<button class="primary" data-act="quick-add">Añadir</button></div>';
 
-    if (!fencers.length) {
+    const elegibles = activeFencers();
+    if (!elegibles.length) {
       html += '<div class="empty-state">No hay tiradores en el club todavía. Añádelos aquí arriba.</div>';
     } else {
       html += '<div class="row wrap" style="margin:10px 0">' +
@@ -299,7 +359,7 @@
         '<button class="small" data-act="select-none">Desmarcar todos</button></div>';
       const points = clubPointsMap();
       html += '<ul class="list">';
-      fencers.slice().sort((a, b) => a.name.localeCompare(b.name, 'es')).forEach(f => {
+      elegibles.slice().sort((a, b) => a.name.localeCompare(b.name, 'es')).forEach(f => {
         const on = draft.participantIds.indexOf(f.id) >= 0;
         const pts = points.get(f.id) || 0;
         html += '<li class="tap-row" data-act="toggle-participant" data-id="' + esc(f.id) + '">' +
@@ -321,19 +381,37 @@
     /* --- Ajustes --- */
     html += '<div class="card"><h2>Fase de poules</h2>';
     if (n >= 2) {
-      html += '<div class="field"><label for="d-pc">Número de poules</label><select id="d-pc" data-bind="pouleCount">';
-      const maxP = Math.max(1, Math.floor(n / 2));
-      for (let p = 1; p <= Math.min(maxP, 12); p++) {
-        const s = Poules.pouleSizes(n, p);
-        html += '<option value="' + p + '"' + (p === chosen ? ' selected' : '') + '>' +
-          p + (p === 1 ? ' poule' : ' poules') + ' de [' + s.join(', ') + ']' +
-          (p === suggested ? ' — recomendado' : '') + '</option>';
+      /*
+       * Con 8 tiradores o más casi siempre hay varias formas de repartir
+       * (1 de 8, 2 de 4...), así que se preguntan en vez de decidir solas.
+       */
+      const opciones = Poules.layoutOptions(n);
+      if (opciones.length > 1) {
+        html += '<p class="ask">¿Cómo quieres repartir las poules?</p><div class="options">';
+        opciones.forEach(o => {
+          const marcada = o.count === chosen;
+          html += '<button class="option' + (marcada ? ' on' : '') + '"' +
+            ' data-act="set-poule-count" data-n="' + o.count + '">' +
+            '<span class="o-mark">' + (marcada ? '●' : '○') + '</span>' +
+            '<span class="o-text"><strong>' +
+            o.count + (o.count === 1 ? ' poule de ' : ' poules de ') + o.sizes.join(' y ') +
+            '</strong>' +
+            (o.suggested ? '<span class="o-tag">recomendada</span>' : '') +
+            '<span class="o-sub">' + pouleBoutsText(o.sizes) + '</span>' +
+            '</span></button>';
+        });
+        html += '</div>';
+      } else {
+        html += '<p class="muted">Con ' + n + ' tiradores sale <strong>' +
+          opciones[0].count + (opciones[0].count === 1 ? ' poule de ' : ' poules de ') +
+          opciones[0].sizes.join(' y ') + '</strong>. ' + pouleBoutsText(opciones[0].sizes) + '</p>';
       }
-      html += '</select></div>';
+
       const outOfRange = sizes.some(s => s < Poules.MIN_SIZE || s > Poules.MAX_SIZE);
       if (outOfRange) {
-        html += '<p class="notice">Con ' + n + ' tiradores no hay ningún reparto en el que todas las poules tengan entre ' +
-          Poules.MIN_SIZE + ' y ' + Poules.MAX_SIZE + ' tiradores. Se muestra el reparto más equilibrado posible.</p>';
+        html += '<p class="notice">Lo ideal es entre ' + Poules.MIN_SIZE + ' y ' + Poules.MAX_SIZE +
+          ' tiradores por poule, y con ' + n + ' no sale ningún reparto así. ' +
+          'Se puede seguir igualmente.</p>';
       }
     } else {
       html += '<p class="muted">Marca al menos 2 participantes para poder repartir las poules.</p>';
@@ -423,6 +501,7 @@
 
   function renderComp() {
     setHeader(comp.name, formatDate(comp.date) + ' · ' + comp.participantIds.length + ' tiradores', true);
+    $('#btn-menu').hidden = false;
 
     const hasBracket = !!comp.bracket;
     const finished = hasBracket && Bracket.isComplete(comp.bracket);
@@ -1245,7 +1324,7 @@
           '<td>' + (r.wins || '—') + '</td></tr>';
       });
 
-      const sinPuntuar = fencers
+      const sinPuntuar = activeFencers()
         .filter(f => !rows.some(r => r.fencerId === f.id))
         .sort((a, b) => a.name.localeCompare(b.name, 'es'));
       sinPuntuar.forEach(f => {
@@ -1475,9 +1554,32 @@
    * Cabecera y navegación
    * ------------------------------------------------------------------ */
 
+  /* ------------------------------------------------------------------ *
+   * Menú de la esquina (⋮)
+   * ------------------------------------------------------------------ */
+
+  function closeMenu() {
+    $('#menu').hidden = true;
+    $('#menu-backdrop').hidden = true;
+  }
+
+  function openMenu() {
+    const items = [
+      { act: 'del-comp', text: 'Borrar esta competición', danger: true }
+    ];
+    $('#menu').innerHTML = items.map(i =>
+      '<button data-act="' + i.act + '"' + (i.danger ? ' class="danger"' : '') + '>' +
+      esc(i.text) + '</button>').join('');
+    $('#menu').hidden = false;
+    $('#menu-backdrop').hidden = false;
+  }
+
   function setHeader(title, sub, showBack) {
     $('#title').innerHTML = esc(title) + '<span class="sub">' + esc(sub || '') + '</span>';
     $('#btn-back').hidden = !showBack;
+    /* El menú solo existe donde hay algo que ofrecer; cada pantalla lo enciende. */
+    $('#btn-menu').hidden = true;
+    closeMenu();
   }
 
   function goBack() {
@@ -1542,6 +1644,11 @@
       return;
     }
     if (ev.target.id === 'btn-back') { goBack(); return; }
+    if (ev.target.id === 'btn-menu') {
+      if ($('#menu').hidden) openMenu(); else closeMenu();
+      return;
+    }
+    if (ev.target.id === 'menu-backdrop') { closeMenu(); return; }
 
     const node = ev.target.closest('[data-act]');
     if (!node) return;
@@ -1584,11 +1691,33 @@
       }
       case 'del-fencer': {
         const f = fencerById(node.getAttribute('data-id'));
-        if (!f || !confirm('¿Borrar a ' + f.name + ' del club?')) break;
-        DB.remove('fencers', f.id).then(() => {
-          fencers = fencers.filter(x => x.id !== f.id);
-          render();
-        });
+        if (!f) break;
+        const used = competitions.some(c => c.participantIds.indexOf(f.id) >= 0);
+        if (used) {
+          /* Ha competido: se da de baja para no estropear el histórico. */
+          if (!confirm('¿Dar de baja a ' + f.name + '?\n\n' +
+            'Desaparecerá de la lista del club y del ranking, y no se podrá ' +
+            'elegir para nuevas competiciones.\n\n' +
+            'Su nombre se conserva en las competiciones ya jugadas. ' +
+            'Puedes volver a darle de alta cuando quieras.')) break;
+          f.retired = true;
+          DB.put('fencers', f).then(render);
+        } else {
+          if (!confirm('¿Borrar a ' + f.name + ' del club?\n\n' +
+            'No ha participado en ninguna competición, así que se borra del todo. ' +
+            'Esto no se puede deshacer.')) break;
+          DB.remove('fencers', f.id).then(() => {
+            fencers = fencers.filter(x => x.id !== f.id);
+            render();
+          });
+        }
+        break;
+      }
+      case 'unretire-fencer': {
+        const f = fencerById(node.getAttribute('data-id'));
+        if (!f) break;
+        delete f.retired;
+        DB.put('fencers', f).then(render);
         break;
       }
 
@@ -1600,8 +1729,12 @@
         render();
         break;
       }
+      case 'set-poule-count':
+        draft.pouleCount = parseInt(node.getAttribute('data-n'), 10);
+        render();
+        break;
       case 'select-all':
-        draft.participantIds = fencers.map(f => f.id);
+        draft.participantIds = activeFencers().map(f => f.id);
         draft.pouleCount = null;
         render();
         break;
@@ -1611,6 +1744,7 @@
         render();
         break;
       case 'create-comp': createCompetition(); break;
+      case 'del-comp': deleteCompetition(); break;
 
       case 'tab': state.tab = node.getAttribute('data-tab'); render(); break;
       case 'poule': state.pouleIndex = parseInt(node.getAttribute('data-i'), 10); render(); break;

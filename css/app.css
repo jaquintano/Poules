@@ -530,3 +530,65 @@ dialog .dlg-body h3 { margin-top: 0; text-transform: none; font-size: 15px; lett
 .q-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--text-soft); }
 .q-legend span { display: flex; align-items: center; gap: 5px; }
 .q-legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+
+/* --- Menú de la esquina (⋮) --- */
+header.top #btn-menu {
+  flex: 0 0 auto;
+  min-width: 34px;
+  font-size: 19px;
+  line-height: 1;
+}
+#menu-backdrop { position: fixed; inset: 0; z-index: 40; }
+#menu {
+  position: fixed;
+  right: 10px;
+  top: calc(52px + env(safe-area-inset-top));
+  z-index: 41;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
+  overflow: hidden;
+  min-width: 212px;
+  display: flex;
+  flex-direction: column;
+}
+#menu button {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  padding: 13px 15px;
+  min-height: 46px;
+  font-size: 15px;
+}
+#menu button + button { border-top: 1px solid var(--line); }
+@media (orientation: landscape) {
+  #menu { top: calc(40px + env(safe-area-inset-top)); }
+}
+
+/* --- Elegir el reparto de poules --- */
+.ask { font-weight: 600; margin: 2px 0 8px; }
+.options { display: grid; gap: 8px; }
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  min-height: 52px;
+}
+.option.on { border-color: var(--accent); border-width: 2px; background: var(--accent-soft); }
+.option .o-mark { font-size: 15px; line-height: 1.45; color: var(--accent); flex: 0 0 auto; }
+.option .o-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.option .o-sub { font-size: 12px; color: var(--text-soft); }
+.option .o-tag {
+  font-size: 11px;
+  color: var(--accent);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
