@@ -1228,11 +1228,15 @@
     html += '<div class="card"><h2>Copia de seguridad</h2>' +
       '<p class="muted">Los datos viven solo en este dispositivo. Descarga una copia de vez en cuando ' +
       'para no perder el histórico si cambias de móvil o se borran los datos del navegador.</p>' +
-      '<button class="wide primary" data-act="export-backup">Descargar copia de seguridad</button>' +
+      (canShareBackup()
+        ? '<button class="wide primary" data-act="share-backup">Guardar copia en Drive o compartir</button>' +
+          '<button class="wide" style="margin-top:10px" data-act="export-backup">Descargar al dispositivo</button>'
+        : '<button class="wide primary" data-act="export-backup">Descargar copia de seguridad</button>') +
       '<button class="wide" style="margin-top:10px" data-act="import-backup">Restaurar desde una copia</button>' +
-      '<input type="file" id="import-file" accept="application/json,.json" hidden>' +
+      '<input type="file" id="import-file" accept=".json,.txt,application/json,text/plain" hidden>' +
       '<p class="muted">Al restaurar no se borra nada: se añade lo que falte y se actualiza lo que ' +
-      'venga más reciente en la copia.</p></div>';
+      'venga más reciente en la copia. Puedes elegir el fichero desde Google Drive si lo guardaste ' +
+      'allí: aparece como origen en el selector del móvil.</p></div>';
 
     main.innerHTML = html;
     bottom.innerHTML = '';
@@ -1242,24 +1246,70 @@
    * Copia de seguridad
    * ------------------------------------------------------------------ */
 
-  function exportBackup() {
-    const data = {
+  /* Todo el contenido de la copia, en un solo texto JSON.
+     Lo comparten la descarga y el menú de compartir. */
+  function backupText() {
+    return JSON.stringify({
       app: 'poules-esgrima',
       version: 1,
       exportedAt: new Date().toISOString(),
       fencers: fencers,
       competitions: competitions
-    };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    }, null, 2);
+  }
+
+  function backupName(ext) {
+    return 'poules-copia-' + todayISO() + '.' + ext;
+  }
+
+  function exportBackup() {
+    const blob = new Blob([backupText()], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'poules-copia-' + todayISO() + '.json';
+    link.download = backupName('json');
     document.body.appendChild(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     toast('Copia descargada');
+  }
+
+  /*
+   * Compartir la copia con el menú del propio móvil: "Guardar en Drive",
+   * enviarla por correo, mandarla a otro teléfono...
+   *
+   * No hace falta cuenta ni permiso de ningún servicio. La aplicación le
+   * entrega el fichero al sistema y es el sistema quien lo lleva al Drive
+   * de quien esté usando el móvil, con su propia cuenta.
+   *
+   * Cuidado con la extensión: Chrome solo permite compartir ficheros de una
+   * lista cerrada de tipos, y .json NO está en esa lista; .txt con tipo
+   * text/plain sí. Por eso la copia se comparte como .txt. El contenido es
+   * el mismo JSON de siempre y al restaurar da igual cómo se llame.
+   */
+  function canShareBackup() {
+    if (!navigator.canShare || !navigator.share || typeof File !== 'function') return false;
+    try {
+      const prueba = new File(['x'], 'poules.txt', { type: 'text/plain' });
+      return navigator.canShare({ files: [prueba] });
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function shareBackup() {
+    if (!canShareBackup()) { exportBackup(); return; }
+    const file = new File([backupText()], backupName('txt'), { type: 'text/plain' });
+    navigator.share({ files: [file], title: 'Copia de seguridad de Poules' })
+      .then(() => toast('Copia enviada'))
+      .catch(err => {
+        /* El usuario cerró el menú de compartir: no es un error. */
+        if (err && err.name === 'AbortError') return;
+        alert('No se ha podido compartir la copia. Se descargará al dispositivo ' +
+          'para que puedas subirla a mano.');
+        exportBackup();
+      });
   }
 
   function importBackup(file) {
@@ -1498,6 +1548,7 @@
 
       case 'screen-ranking': state.screen = 'ranking'; render(); break;
       case 'export-backup': exportBackup(); break;
+      case 'share-backup': shareBackup(); break;
       case 'import-backup': $('#import-file').click(); break;
 
       case 'late-add-open': state.lateAdd = true; render(); break;

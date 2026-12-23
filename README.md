@@ -90,9 +90,10 @@ Corregir un resultado ya guardado recalcula todo lo que venga después.
   disputados y dejan de contar; los ya jugados se conservan (configurable). Si
   la retirada ocurre con el cuadro en marcha, sus rivales pasan de ronda sin
   combatir. Mientras no haya cuadro, una retirada se puede deshacer.
-- **Copia de seguridad**: descarga de todo (tiradores y competiciones) en un
-  fichero JSON, y restauración desde ese fichero. Al restaurar no se borra
-  nada: se añade lo que falte y se actualiza lo más reciente.
+- **Copia de seguridad**: todo (tiradores y competiciones) en un fichero, y
+  restauración desde ese fichero. Al restaurar no se borra nada: se añade lo
+  que falte y se actualiza lo más reciente. Se puede guardar en Google Drive
+  desde el propio móvil (ver abajo).
 
 ### Cómo se calcula el ranking del club
 
@@ -159,7 +160,31 @@ Los datos viven **solo en el dispositivo donde se usa la app**. Consecuencias:
   independientes: no se ven entre sí ni se sincronizan.
 - Si se borran los datos del navegador o se cambia de dispositivo, se pierde el
   histórico. Para eso está la copia de seguridad, en la pantalla «Ranking del
-  club»: conviene descargarla de vez en cuando.
+  club»: conviene guardarla de vez en cuando.
+
+### Guardar la copia en Google Drive
+
+En el móvil, el botón **«Guardar copia en Drive o compartir»** abre el menú de
+compartir del propio Android. Desde ahí se elige *Guardar en Drive* y el fichero
+va al Drive de quien esté usando el teléfono, con su cuenta.
+
+La aplicación **no tiene cuenta de Google ni permiso de acceso a Drive**: se
+limita a entregarle el fichero al móvil y es el móvil quien lo coloca. Por eso
+no hay nada que configurar, ni registro, ni contraseñas, y cada persona guarda
+en su propio Drive.
+
+Para restaurar, «Restaurar desde una copia» abre el selector de ficheros de
+Android, donde **Google Drive aparece como origen** junto al almacenamiento del
+teléfono.
+
+Un detalle técnico, por si extraña: la copia se comparte con extensión `.txt`
+aunque por dentro sea JSON. Chrome solo permite compartir ficheros de una lista
+cerrada de tipos y `.json` no está en ella; `.txt` sí. Al restaurar, la
+extensión da igual: se comprueba el contenido. El botón «Descargar al
+dispositivo» sigue dando un `.json` normal.
+
+Donde no hay menú de compartir (ordenador, navegadores que no lo soportan) la
+app enseña solo el botón de descarga, sin romperse.
 
 ## Sobre las reglas
 
