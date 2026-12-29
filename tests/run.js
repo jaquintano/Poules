@@ -7,6 +7,9 @@
  *
  * Los ficheros del motor están pensados para el navegador, así que se leen y
  * se ejecutan juntos para que se vean entre ellos.
+ *
+ * Aparte van las comprobaciones del service worker (tests/sw.js), que
+ * necesitan esperas y por eso se lanzan al final.
  */
 const fs = require('fs');
 const path = require('path');
@@ -20,20 +23,26 @@ const codigo = ficheros
 
 const resultados = eval(codigo + '\n;EngineTests.run();');
 
-let fallos = 0;
-resultados.forEach(r => {
-  if (r.ok) {
-    console.log('  OK   ' + r.name);
-  } else {
-    fallos++;
-    console.log('  FALLA ' + r.name);
-    console.log('        ' + r.error);
-  }
+const swTests = require('./sw.js');
+
+swTests.run().then(resultadosSW => {
+  const todos = resultados.concat(resultadosSW);
+
+  let fallos = 0;
+  todos.forEach(r => {
+    if (r.ok) {
+      console.log('  OK   ' + r.name);
+    } else {
+      fallos++;
+      console.log('  FALLA ' + r.name);
+      console.log('        ' + r.error);
+    }
+  });
+
+  console.log('');
+  console.log(fallos === 0
+    ? todos.length + ' comprobaciones, todas correctas.'
+    : fallos + ' de ' + todos.length + ' comprobaciones han fallado.');
+
+  process.exit(fallos === 0 ? 0 : 1);
 });
-
-console.log('');
-console.log(fallos === 0
-  ? resultados.length + ' comprobaciones, todas correctas.'
-  : fallos + ' de ' + resultados.length + ' comprobaciones han fallado.');
-
-process.exit(fallos === 0 ? 0 : 1);

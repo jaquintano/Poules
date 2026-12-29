@@ -356,3 +356,34 @@ haya tocado nada, y el atrás pasa por encima de ellas. Por eso una trampa
 puesta al arrancar no sirve, y el atrás se escapaba justo después de abrir la
 aplicación. Cancelar la navegación evita ese problema de raíz, porque no hay
 carrera: la navegación simplemente no ocurre.
+
+## La caché es compartida con las demás apps del dominio
+
+Esto es lo menos intuitivo de todo el proyecto, y conviene no olvidarlo.
+
+El almacén de caché **lo comparten todas las aplicaciones de un mismo
+dominio**, no hay uno por aplicación. En `jaquintano.github.io` conviven
+Poules, Pesas, ReaccionEnCadena, Teseo y alguna más, y todas ven exactamente
+el mismo almacén.
+
+La consecuencia: el típico «al activarme, borro todas las cachés que no sean
+mi versión» **deja a las aplicaciones vecinas sin su copia para funcionar sin
+conexión**. Es un fallo invisible desde dentro, porque la aplicación propia
+sigue funcionando perfectamente mientras rompe las de al lado. Poules lo tuvo
+hasta la versión 20.
+
+Por eso aquí:
+
+- Las cachés llevan el prefijo `poules-` (`PREFIJO` en `sw.js`).
+- Al activarse solo se borra lo que lleva ese prefijo.
+- Sin conexión se busca **solo dentro de nuestra caja**. Un `caches.match()`
+  suelto rebusca en las de todo el dominio y puede devolver el fichero de
+  otra aplicación.
+
+`tests/sw.js` carga el `sw.js` de verdad en un entorno de mentira y comprueba
+las dos cosas, para que el fallo no vuelva sin que nadie se entere.
+
+### Si alguna vez añades otra app a este dominio
+
+Que use su propio prefijo y que borre solo lo suyo. Dos de las que había no
+lo hacían.

@@ -7,8 +7,15 @@
  * borrar nada; y en la sala de armas, sin cobertura, sigue abriendo.
  *
  * IMPORTANTE al publicar cambios: sube el número de CACHE_VERSION.
+ *
+ * MUY IMPORTANTE, el almacén de caché es COMPARTIDO POR TODO EL DOMINIO, no
+ * por cada aplicación. En jaquintano.github.io conviven varias apps (Pesas,
+ * ReaccionEnCadena, Teseo...) y todas ven el mismo almacén. Por eso aquí solo
+ * se puede tocar lo que lleve nuestro prefijo: borrar "todo lo que no sea mi
+ * versión" deja a las demás sin su copia para funcionar sin conexión.
  */
-const CACHE_VERSION = 'poules-v19';
+const PREFIJO = 'poules-';
+const CACHE_VERSION = PREFIJO + 'v20';
 
 const ASSETS = [
   './',
@@ -37,7 +44,13 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE_VERSION).map(k => caches.delete(k))))
+      .then(keys => Promise.all(
+        /* Solo nuestras versiones viejas. Lo que no lleve nuestro prefijo es
+           de otra aplicación del mismo dominio y no se toca. */
+        keys
+          .filter(k => k.startsWith(PREFIJO) && k !== CACHE_VERSION)
+          .map(k => caches.delete(k))
+      ))
       .then(() => self.clients.claim())
   );
 });
@@ -68,6 +81,11 @@ self.addEventListener('fetch', event => {
         caches.open(CACHE_VERSION).then(cache => cache.put(event.request, copy)).catch(() => {});
         return response;
       })
-      .catch(() => caches.match(event.request).then(hit => hit || caches.match('index.html')))
+      /* Sin red, tiramos de lo guardado. Buscamos SOLO en nuestra caja: un
+         caches.match() suelto rebusca en las de todo el dominio y podría
+         devolver un fichero de otra aplicación. */
+      .catch(() => caches.open(CACHE_VERSION).then(cache =>
+        cache.match(event.request).then(hit => hit || cache.match('index.html'))
+      ))
   );
 });
